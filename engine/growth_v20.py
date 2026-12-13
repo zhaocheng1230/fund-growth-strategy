@@ -37,12 +37,12 @@ WINS = {'2026': ('2026-01-02', '2026-12-02'),
         '2020-26': ('2020-01-02', '2026-12-02')}
 
 
-def load(data_dir=None):
+def load(data_dir=None, gap_file=None):
     """读入净值矩阵与 gap 序列，返回 (P, RET, VOL20, VOL60, MOM, GAP)。"""
     d = data_dir or os.path.join(ROOT, 'data')
     P = pd.read_csv(os.path.join(d, 'pool_nav.csv'), index_col=0, parse_dates=True)
     P = P.sort_index().ffill()
-    G = pd.read_csv(os.path.join(d, 'gap.csv'), dtype={'month': str})
+    G = pd.read_csv(gap_file or os.path.join(d, 'gap.csv'), dtype={'month': str})
     GAP = {r.month: float(r.gap) for r in G.itertuples()}
     RET = P.pct_change()
     VOL20 = RET.rolling(20).std() * np.sqrt(252)
@@ -56,8 +56,27 @@ def _ma(P, d, w, c):
     return s.iloc[-w:].mean() if len(s) >= w else np.nan
 
 
+def _gap_at(GAP, month):
+    """取该月 gap。缺失时沿用最近一个已公布月份的 gap。
+
+    早期版本用常数 1.9 兜底，恰好高于 1.8 的灾档线 → 数据缺口会静默变成灾档，
+    2025-10 就是这么被错判成 30% 仓位的。这里改成沿用上月，并返回实际使用的月份。
+    """
+    if month in GAP:
+        return GAP[month], month
+    prev = [m for m in GAP if m <= month]
+    if prev:
+        k = max(prev)
+        return GAP[k], k
+    nxt = [m for m in GAP if m > month]
+    if nxt:
+        k = min(nxt)
+        return GAP[k], k
+    return 1.9, None
+
+
 def _cap(d, cfg, GAP):
-    g = GAP.get(d.strftime('%Y-%m'), 1.9)
+    g, _ = _gap_at(GAP, d.strftime('%Y-%m'))
     if cfg['cap3']:
         if g > cfg['gap_line']:
             return cfg['cap_lo']
@@ -130,10 +149,10 @@ def _signal_days(dates, cfg):
     return out
 
 
-def run(start, end, cfg=None, trace=False, data_dir=None):
+def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None):
     """跑一段区间。trace=True 额外返回净值曲线与逐笔成交。"""
     cfg = dict(BASE if cfg is None else cfg)
-    P, RET, VOL20, VOL60, MOM, GAP = load(data_dir)
+    P, RET, VOL20, VOL60, MOM, GAP = load(data_dir, gap_file)
     cfg.setdefault('same_day', True)  # 缺省即 V2.0 口径
     pool = cfg['pool'] or list(P.columns)
     dates = [x for x in P.index if pd.Timestamp(start) <= x <= pd.Timestamp(end)]
@@ -291,17 +310,19 @@ def run(start, end, cfg=None, trace=False, data_dir=None):
     return (res, s, curve, trades) if trace else res
 
 
-def current(cfg=None, data_dir=None):
+def current(cfg=None, data_dir=None, gap_file=None):
     """取最新一个交易日的状态快照：档位上限、持仓权重、现金、候选雷达。"""
     cfg = dict(BASE, same_day=True) if cfg is None else cfg
-    P, RET, VOL20, VOL60, MOM, GAP = load(data_dir)
+    P, RET, VOL20, VOL60, MOM, GAP = load(data_dir, gap_file)
     asof = P.index[-1]
     dates = [x for x in P.index if x.year == asof.year]
-    res, s, curve, trades = run(dates[0], asof, cfg, trace=True, data_dir=data_dir)
+    res, s, curve, trades = run(dates[0], asof, cfg, trace=True, data_dir=data_dir,
+                                gap_file=gap_file)
     px = P.loc[asof]
     ma = {c: _ma(P, asof, cfg['ma'], c) for c in P.columns}
     sig = _signals(asof, cfg, P, MOM, VOL20, VOL60, ma)
     cap = _cap(asof, cfg, GAP)
+    g_now, g_month = _gap_at(GAP, asof.strftime('%Y-%m'))
     hold = curve[-1]['hold']
     watch = []
     for c in P.columns:
@@ -314,7 +335,7 @@ def current(cfg=None, data_dir=None):
                           score=None if c not in sig else round(sig[c][1], 3),
                           passed=c in sig))
     return dict(asof=str(asof.date()), cap_pct=round(cap * 100, 1),
-                gap=round(GAP.get(asof.strftime('%Y-%m'), 1.9), 4),
+                gap=round(g_now, 4), gap_month=g_month,
                 ytd=round((s.iloc[-1] - 1) * 100, 2), mdd=res['mdd'],
                 calmar=res['calmar'], trades=res['trades'],
                 hold={c: round(v * 100, 1) for c, v in hold.items()},
@@ -323,10 +344,17 @@ def current(cfg=None, data_dir=None):
 
 
 if __name__ == '__main__':
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--gap', default=None,
+                    help='gap.csv 路径（默认 engine/data/gap.csv）。'
+                         '去前视对照：--gap engine/data/gap_lag1.csv')
+    a = ap.parse_args()
     cfg = dict(BASE, same_day=True)
-    for w, (a, b) in WINS.items():
-        r = run(a, b, cfg)
+    for w, (a0, b0) in WINS.items():
+        r = run(a0, b0, cfg, gap_file=a.gap)
         print(w, f"{r['tot']:+.2f}% / mdd {r['mdd']:.2f}% / Calmar {r['calmar']:.2f} / {r['trades']} 笔")
-    st = current()
+    st = current(gap_file=a.gap)
     print(json.dumps({k: v for k, v in st.items() if k != 'radar'},
                      ensure_ascii=False, indent=1))
