@@ -1,0 +1,332 @@
+# -*- coding: utf-8 -*-
+"""成长策略 V2.0 引擎（自包含版）
+
+规则来源：README.md 第 1—2 节 / docs/strategy_notes.md
+执行口径：14:30 看盘决策 → 15:00 前提交 → 当日净值成交（same_day=True）
+数据：engine/data/pool_nav.csv（由 engine/scripts/build_nav.py 生成）
+      engine/data/gap.csv（宏观 gap 月度序列）
+
+本文件不依赖任何私有数据，可直接 python engine/growth_v20.py 复算。
+"""
+import json
+import os
+
+import numpy as np
+import pandas as pd
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+
+POOL = ['005658', '005919', '007301', '001595', '012644',
+        '012349', '018044', '000217', '006476', '007195']
+
+CLUSTER = {'005658': 'A股宽基', '005919': 'A股宽基', '007301': 'A股科技',
+           '001595': 'A股金融', '012644': 'A股红利', '012349': '港股科技',
+           '018044': '海外QDII', '000217': '黄金', '006476': '原油',
+           '007195': '债券'}
+
+BASE = dict(top_n=5, ma=60, dev=0.25, fee=0.002, band=0.05, stop=-0.12,
+            cap_lo=0.30, cap_hi=0.80, gap_line=1.8, single=0.25, cluster=0.35,
+            eb=0.0, xb=0.0, ec=1, early=0, same_day=False,
+            tp_dev=None, tp_mode='exit', cap3=False, gap_mid=0.5, cap_mid=0.55,
+            pool=None, sigma_k=0.0, seed=0)
+
+WINS = {'2026': ('2026-01-02', '2026-12-02'),
+        '2024-26': ('2024-01-02', '2026-12-02'),
+        '2022-23': ('2022-01-04', '2023-12-29'),
+        '2021-26': ('2021-01-04', '2026-12-02'),
+        '2020-26': ('2020-01-02', '2026-12-02')}
+
+
+def load(data_dir=None):
+    """读入净值矩阵与 gap 序列，返回 (P, RET, VOL20, VOL60, MOM, GAP)。"""
+    d = data_dir or os.path.join(ROOT, 'data')
+    P = pd.read_csv(os.path.join(d, 'pool_nav.csv'), index_col=0, parse_dates=True)
+    P = P.sort_index().ffill()
+    G = pd.read_csv(os.path.join(d, 'gap.csv'), dtype={'month': str})
+    GAP = {r.month: float(r.gap) for r in G.itertuples()}
+    RET = P.pct_change()
+    VOL20 = RET.rolling(20).std() * np.sqrt(252)
+    VOL60 = RET.rolling(60).std() * np.sqrt(252)
+    MOM = P / P.shift(61) - 1
+    return P, RET, VOL20, VOL60, MOM, GAP
+
+
+def _ma(P, d, w, c):
+    s = P[c].loc[:d]
+    return s.iloc[-w:].mean() if len(s) >= w else np.nan
+
+
+def _cap(d, cfg, GAP):
+    g = GAP.get(d.strftime('%Y-%m'), 1.9)
+    if cfg['cap3']:
+        if g > cfg['gap_line']:
+            return cfg['cap_lo']
+        if g > cfg['gap_mid']:
+            return cfg['cap_mid']
+        return cfg['cap_hi']
+    return cfg['cap_lo'] if g > cfg['gap_line'] else cfg['cap_hi']
+
+
+def _signals(d, cfg, P, MOM, VOL20, VOL60, ma, pxs=None):
+    mom, p = MOM.loc[d].copy(), P.loc[d].copy()
+    if pxs is not None:
+        for c, v in pxs.items():
+            if not pd.isna(v):
+                p[c] = v
+    out = {}
+    for c in ma:
+        m = ma[c]
+        if pd.isna(mom[c]) or pd.isna(m) or pd.isna(VOL20.loc[d, c]) or VOL20.loc[d, c] <= 0:
+            continue
+        if mom[c] > 0 and p[c] > m * (1 + cfg['eb']) and p[c] / m - 1 < cfg['dev']:
+            out[c] = (mom[c], mom[c] / VOL20.loc[d, c], VOL60.loc[d, c])
+    return out
+
+
+def _weights(d, cfg, sig, P, GAP):
+    if not sig:
+        return {}
+    rank = sorted(sig, key=lambda c: -sig[c][1])[:cfg['top_n']]
+    rv = {c: 1.0 / sig[c][2] for c in rank}
+    t = sum(rv.values())
+    w = {c: rv[c] / t for c in rank}
+    for _ in range(20):
+        over = [c for c in w if w[c] > cfg['single']]
+        if not over:
+            break
+        ex = sum(w[c] - cfg['single'] for c in over)
+        for c in over:
+            w[c] = cfg['single']
+        rest = [c for c in w if w[c] < cfg['single']]
+        sr = sum(w[c] for c in rest)
+        if sr <= 0:
+            break
+        for c in rest:
+            w[c] += ex * (w[c] / sr)
+    for cl in set(CLUSTER.get(c, 'x') for c in w):
+        grp = [c for c in w if CLUSTER.get(c, 'x') == cl]
+        if len(grp) > 1 and sum(w[c] for c in grp) > cfg['cluster']:
+            s2 = sum(w[c] for c in grp)
+            for c in grp:
+                w[c] = w[c] / s2 * cfg['cluster']
+    cp = _cap(d, cfg, GAP)
+    s3 = sum(w.values())
+    if s3 > cp:
+        w = {c: v / s3 * cp for c, v in w.items()}
+    return w
+
+
+def _signal_days(dates, cfg):
+    last = {}
+    for x in dates:
+        last[x.strftime('%Y-%m')] = x
+    ends = sorted(last.values())
+    pos = {d: i for i, d in enumerate(dates)}
+    out = set()
+    for e in ends:
+        j = pos[e] - cfg['early']
+        if j >= 0:
+            out.add(dates[j])
+    return out
+
+
+def run(start, end, cfg=None, trace=False, data_dir=None):
+    """跑一段区间。trace=True 额外返回净值曲线与逐笔成交。"""
+    cfg = dict(BASE if cfg is None else cfg)
+    P, RET, VOL20, VOL60, MOM, GAP = load(data_dir)
+    cfg.setdefault('same_day', True)  # 缺省即 V2.0 口径
+    pool = cfg['pool'] or list(P.columns)
+    dates = [x for x in P.index if pd.Timestamp(start) <= x <= pd.Timestamp(end)]
+    dm = _signal_days(dates, cfg)
+    cash, pos, curve, trades = 1.0, {}, [], []
+    rng = np.random.default_rng(cfg.get('seed', 0))
+    noise = {}
+    if cfg.get('sigma_k', 0) > 0:
+        for c in pool:
+            sd = (VOL20[c] * cfg['sigma_k']).reindex(dates)
+            noise[c] = 1.0 + rng.normal(0, 1, len(dates)) * sd.fillna(0).values
+    n_tr = n_ex = 0
+    pend_exit, pend_pct, pend_rebal, below = [], {}, None, {}
+
+    def px_at(d, c):
+        v = P[c].loc[d] if c in P.columns else np.nan
+        return np.nan if pd.isna(v) else float(v)
+
+    for i, d in enumerate(dates):
+        px = {c: px_at(d, c) for c in pool}
+        pv0 = sum(pos[c]['sh'] * px[c] for c in pos if not pd.isna(px[c])) + cash
+
+        for c in list(pend_exit):
+            if c in pos and not pd.isna(px[c]):
+                sh_q = pos[c]['sh'] * pend_pct.get(c, 1.0)
+                cash += sh_q * px[c] * (1 - cfg['fee'])
+                n_ex += 1
+                n_tr += 1
+                trades.append(dict(d=str(d.date()), side='SELL', code=c,
+                                   px=round(px[c], 4), amt=round(sh_q * px[c], 2),
+                                   why=pos[c]['why']))
+                pos[c]['sh'] -= sh_q
+                if pos[c]['sh'] * px[c] < 1e-9:
+                    pos.pop(c); below.pop(c, None)
+        pend_exit, pend_pct = [], {}
+        if pend_rebal is not None:
+            w = pend_rebal
+            for c in sorted(pos, key=lambda x: w.get(x, 0)):
+                tgt = w.get(c, 0.0) * pv0
+                cur = pos[c]['sh'] * px[c]
+                if cur - tgt > cfg['band'] * pv0:
+                    sh = min((cur - tgt) / px[c], pos[c]['sh'])
+                    cash += sh * px[c] * (1 - cfg['fee'])
+                    pos[c]['sh'] -= sh
+                    n_tr += 1
+                    trades.append(dict(d=str(d.date()), side='TRIM', code=c,
+                                       px=round(px[c], 4), amt=round(sh * px[c], 2),
+                                       why='调仓'))
+                    if pos[c]['sh'] * px[c] < 1e-9:
+                        pos.pop(c); below.pop(c, None)
+            for c in sorted(w, key=lambda x: -w[x]):
+                cur = pos[c]['sh'] * px[c] if c in pos else 0.0
+                amt = w[c] * pv0 - cur
+                if amt > cfg['band'] * pv0 and amt * (1 + cfg['fee']) <= cash:
+                    if c in pos:
+                        pos[c]['sh'] += amt / px[c]
+                    else:
+                        pos[c] = dict(sh=amt / px[c], pk=px[c], buy=d, why='建仓')
+                    cash -= amt * (1 + cfg['fee'])
+                    n_tr += 1
+                    trades.append(dict(d=str(d.date()), side='BUY', code=c,
+                                       px=round(px[c], 4), amt=round(amt, 2),
+                                       why='调仓'))
+            pend_rebal = None
+
+        trig, frac = [], {}
+        pxs = {c: (px[c] * (noise[c][i] if c in noise and not pd.isna(px[c]) else 1.0))
+               for c in px}
+        for c in list(pos):
+            m = _ma(P, d, cfg['ma'], c)
+            if pd.isna(m) or pd.isna(px[c]) or pos[c]['buy'] == d:
+                continue
+            pk = max(pos[c]['pk'], px[c])
+            pos[c]['pk'] = pk
+            hit_ma = pxs[c] < m * (1 - cfg['xb'])
+            hit_stop = pxs[c] / pk - 1 <= cfg['stop']
+            hit_tp = cfg['tp_dev'] is not None and (pxs[c] / m - 1) > cfg['tp_dev']
+            below[c] = below.get(c, 0) + 1 if hit_ma else 0
+            if hit_stop:
+                pos[c]['why'] = '止损'; trig.append(c); frac[c] = 1.0
+            elif hit_tp:
+                pos[c]['why'] = '止盈'; trig.append(c)
+                frac[c] = 0.5 if cfg['tp_mode'] == 'trim' else 1.0
+            elif below[c] >= cfg['ec']:
+                pos[c]['why'] = '破MA'; trig.append(c); frac[c] = 1.0
+
+        rebal = None
+        if d in dm:
+            ma_now = {c: _ma(P, d, cfg['ma'], c) for c in pool}
+            rebal = _weights(d, cfg, _signals(d, cfg, P, MOM, VOL20, VOL60, ma_now, pxs),
+                             P, GAP)
+        if d not in dm:
+            cash *= 1.013 ** (1 / 252)
+
+        if cfg['same_day']:
+            for c in trig:
+                if c in pos and not pd.isna(px[c]):
+                    sh_q = pos[c]['sh'] * frac.get(c, 1.0)
+                    cash += sh_q * px[c] * (1 - cfg['fee'])
+                    n_ex += 1; n_tr += 1
+                    trades.append(dict(d=str(d.date()), side='SELL', code=c,
+                                       px=round(px[c], 4), amt=round(sh_q * px[c], 2),
+                                       why=pos[c]['why']))
+                    pos[c]['sh'] -= sh_q
+                    if pos[c]['sh'] * px[c] < 1e-9:
+                        pos.pop(c); below.pop(c, None)
+            if rebal is not None:
+                pv1 = sum(pos[c]['sh'] * px[c] for c in pos if not pd.isna(px[c])) + cash
+                for c in sorted(pos, key=lambda x: rebal.get(x, 0)):
+                    tgt = rebal.get(c, 0.0) * pv1
+                    cur = pos[c]['sh'] * px[c]
+                    if cur - tgt > cfg['band'] * pv1:
+                        sh = min((cur - tgt) / px[c], pos[c]['sh'])
+                        cash += sh * px[c] * (1 - cfg['fee'])
+                        pos[c]['sh'] -= sh
+                        n_tr += 1
+                        trades.append(dict(d=str(d.date()), side='TRIM', code=c,
+                                           px=round(px[c], 4), amt=round(sh * px[c], 2),
+                                           why='调仓'))
+                        if pos[c]['sh'] * px[c] < 1e-9:
+                            pos.pop(c); below.pop(c, None)
+                for c in sorted(rebal, key=lambda x: -rebal[x]):
+                    cur = pos[c]['sh'] * px[c] if c in pos else 0.0
+                    amt = rebal[c] * pv1 - cur
+                    if amt > cfg['band'] * pv1 and amt * (1 + cfg['fee']) <= cash:
+                        if c in pos:
+                            pos[c]['sh'] += amt / px[c]
+                        else:
+                            pos[c] = dict(sh=amt / px[c], pk=px[c], buy=d, why='建仓')
+                        cash -= amt * (1 + cfg['fee'])
+                        n_tr += 1
+                        trades.append(dict(d=str(d.date()), side='BUY', code=c,
+                                           px=round(px[c], 4), amt=round(amt, 2),
+                                           why='调仓'))
+        else:
+            pend_exit, pend_pct = trig, dict(frac)
+            if rebal is not None:
+                pend_rebal = rebal
+
+        mkt = sum(pos[c]['sh'] * px[c] for c in pos if not pd.isna(px[c]))
+        curve.append(dict(d=str(d.date()), eq=mkt + cash, cash=cash,
+                          hold={c: round(pos[c]['sh'] * px[c] / (mkt + cash), 4)
+                                for c in pos}))
+
+    s = pd.DataFrame(curve).set_index('d')['eq']
+    s = s / s.iloc[0]
+    r = s.pct_change().dropna()
+    mdd = (s / s.cummax() - 1).min()
+    ann = s.iloc[-1] ** (252 / len(s)) - 1
+    res = dict(tot=round((s.iloc[-1] - 1) * 100, 2),
+               ann=round(ann * 100, 2), mdd=round(mdd * 100, 2),
+               calmar=round(abs(ann / mdd), 2) if mdd else 0,
+               sharpe=round(ann / (r.std() * 252 ** .5), 2),
+               trades=n_tr, exits=n_ex)
+    return (res, s, curve, trades) if trace else res
+
+
+def current(cfg=None, data_dir=None):
+    """取最新一个交易日的状态快照：档位上限、持仓权重、现金、候选雷达。"""
+    cfg = dict(BASE, same_day=True) if cfg is None else cfg
+    P, RET, VOL20, VOL60, MOM, GAP = load(data_dir)
+    asof = P.index[-1]
+    dates = [x for x in P.index if x.year == asof.year]
+    res, s, curve, trades = run(dates[0], asof, cfg, trace=True, data_dir=data_dir)
+    px = P.loc[asof]
+    ma = {c: _ma(P, asof, cfg['ma'], c) for c in P.columns}
+    sig = _signals(asof, cfg, P, MOM, VOL20, VOL60, ma)
+    cap = _cap(asof, cfg, GAP)
+    hold = curve[-1]['hold']
+    watch = []
+    for c in P.columns:
+        m, p = ma[c], px[c]
+        watch.append(dict(code=c, cluster=CLUSTER.get(c, ''),
+                          mom=None if pd.isna(MOM.loc[asof, c]) else round(MOM.loc[asof, c] * 100, 2),
+                          px=None if pd.isna(p) else round(float(p), 4),
+                          ma=None if pd.isna(m) else round(float(m), 4),
+                          dev=None if pd.isna(m) or pd.isna(p) else round((p / m - 1) * 100, 2),
+                          score=None if c not in sig else round(sig[c][1], 3),
+                          passed=c in sig))
+    return dict(asof=str(asof.date()), cap_pct=round(cap * 100, 1),
+                gap=round(GAP.get(asof.strftime('%Y-%m'), 1.9), 4),
+                ytd=round((s.iloc[-1] - 1) * 100, 2), mdd=res['mdd'],
+                calmar=res['calmar'], trades=res['trades'],
+                hold={c: round(v * 100, 1) for c, v in hold.items()},
+                cash=round(curve[-1]['cash'] / curve[-1]['eq'] * 100, 1),
+                radar=watch)
+
+
+if __name__ == '__main__':
+    cfg = dict(BASE, same_day=True)
+    for w, (a, b) in WINS.items():
+        r = run(a, b, cfg)
+        print(w, f"{r['tot']:+.2f}% / mdd {r['mdd']:.2f}% / Calmar {r['calmar']:.2f} / {r['trades']} 笔")
+    st = current()
+    print(json.dumps({k: v for k, v in st.items() if k != 'radar'},
+                     ensure_ascii=False, indent=1))
