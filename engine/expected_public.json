@@ -1,0 +1,22 @@
+{
+ "口径": "公开累计净值（天天基金 Data_ACWorthTrend），同日成交",
+ "数据末端": "2026-12-10",
+ "windows": {
+  "2026": {"tot": 4.4, "ann": 5.01, "mdd": -4.38, "calmar": 1.14, "sharpe": 0.68, "trades": 52, "exits": 17},
+  "2024-26": {"tot": 26.37, "ann": 8.7, "mdd": -5.93, "calmar": 1.47, "sharpe": 1.13, "trades": 156, "exits": 55},
+  "2022-23": {"tot": -0.4, "ann": -0.21, "mdd": -5.42, "calmar": 0.04, "sharpe": -0.07, "trades": 86, "exits": 34},
+  "2021-26": {"tot": 26.18, "ann": 4.17, "mdd": -5.93, "calmar": 0.7, "sharpe": 0.7, "trades": 278, "exits": 108},
+  "2020-26": {"tot": 32.34, "ann": 4.3, "mdd": -5.93, "calmar": 0.72, "sharpe": 0.71, "trades": 316, "exits": 123}
+ },
+ "current": {
+  "asof": "2026-12-10",
+  "cap_pct": 30.0,
+  "gap": 1.9,
+  "ytd": 4.44,
+  "mdd": -4.38,
+  "calmar": 1.12,
+  "trades": 52,
+  "hold": {"001595": 24.9},
+  "cash": 75.1
+ }
+}
