@@ -3,6 +3,8 @@
 一套面向**个人场外基金账户**的月频动量轮动策略，只管「买什么、买多少、什么时候卖」，
 把仓位上限交给一套宏观公式（gap）决定。规则全部可手算复核，不含个人持仓信息，也不构成投资建议。
 
+**在线版（手机可读、适合转发）**：<https://xcnl8g9n33si.doubao.link/app/app_17kugcafvnb>
+
 - 标的池：10 只场外指数/主题基金（全部 C 类）
 - 调仓频率：每月最后一个交易日
 - 仓位上限：由 gap 档位决定，**30% 或 80%**，只有二元两档
@@ -90,6 +92,7 @@ gap ≤ 1.8  → 权益上限 80%（非灾档）
 pip install -r requirements.txt
 python engine/scripts/build_nav.py      # 从天天基金公开接口拉 10 只基金累计净值 → engine/data/pool_nav.csv
 python engine/growth_v20.py             # 复算五个区间 + 输出最新状态快照
+python engine/assert_v20.py             # 回归断言：全绿代表数字未漂移
 ```
 
 `engine/expected_public.json` 是这条公开数据链路的基准结果，用于回归比对：
@@ -117,6 +120,7 @@ python engine/growth_v20.py             # 复算五个区间 + 输出最新状�
 
 ```
 engine/growth_v20.py          # 策略引擎（自包含，规则唯一真源）
+engine/assert_v20.py          # 回归断言（锁死关键数字）
 engine/scripts/build_nav.py   # 公开净值抓取
 engine/data/gap.csv           # gap 月度序列
 engine/data/pool_nav.csv      # 运行 build_nav.py 后生成（不入库）
