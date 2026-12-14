@@ -11,9 +11,9 @@
 注意：
   - hold 是「日终权重」，所以 t 日贡献用 t−1 日权重乘 t 日收益；现金日息按 1.3%/252 近似，
     引擎只在非决策日计息，差异进残差（实测 <0.05pt/年）。
-  - 本表的「年」是**连续路径切片**，各年对七年累计的贡献可加总；
-    它与「每年独立起跑」的年度数字不同：连续路径带着上年末持仓进新年。
-    2026 年两者差 5.7pt，原因就是 1 月那波在独立起跑的建仓之前已经发生。
+  - 分年的 pt 不能直接相加（后一年的 1pt 比前一年大），七年汇总按起始本金折算。
+  - 本表的「年」是**连续路径切片**，它与「每年独立起跑」的年度数字不同：
+    连续路径带着上年末持仓进新年。2026 年两者差 5.7pt，原因就是 1 月那波在独立起跑的建仓之前已经发生。
 前置：先跑 python engine/scripts/build_nav.py 生成 engine/data/pool_nav.csv
 """
 import argparse
@@ -65,6 +65,7 @@ def main():
     tr['y'] = tr['d'].dt.year
 
     detail = {}
+    agg = {}
     for y in range(pd.Timestamp(a.start).year, pd.Timestamp(a.end).year + 1):
         idx = eq.index[eq.index.year == y]
         if len(idx) == 0:
@@ -79,12 +80,18 @@ def main():
         calmar = abs(ann / mdd) if mdd else 0
 
         w_prev = hold.shift(1).loc[idx].fillna(0.0)
-        contrib = (w_prev * ret.loc[idx]).fillna(0.0) * 100
+        raw = (w_prev * ret.loc[idx]).fillna(0.0)
+        contrib = raw * 100
         cash_w = (1 - hold.loc[idx].sum(axis=1)).clip(lower=0)
         cash_pt = (cash_w.shift(1).fillna(0) * cash_d).sum() * 100
         gross = contrib.sum().sum() + cash_pt
         dis = sum(1 for mo in pd.period_range(idx[0], idx[-1], freq='M')
                   if g._gap_at(GAP, mo.strftime('%Y-%m'))[0] > cfg['gap_line'])
+        eq_prev = eq.shift(1).fillna(eq.iloc[0]).loc[idx]
+        for c, v in (raw.mul(eq_prev, axis=0)).sum().items():
+            agg[c] = agg.get(c, 0.0) + v
+        cash_yuan = (cash_w.shift(1).fillna(0) * cash_d * eq_prev).sum()
+        agg['__cash__'] = agg.get('__cash__', 0.0) + cash_yuan
         detail[str(y)] = dict(ret=round(yr_ret, 2), mdd=round(mdd, 2), calmar=round(calmar, 2),
                               trades=int((tr['y'] == y).sum()),
                               exposure=round(hold.loc[idx].sum(axis=1).mean() * 100, 1),
@@ -105,6 +112,17 @@ def main():
         share = np.log(1 + d['ret'] / 100) / tot_log * 100
         print('%-6s%7.2f%%%7.2f%%%8.2f%6d%9.1f%%%8d%9.1f%%'
               % (y, d['ret'], d['mdd'], d['calmar'], d['trades'], d['exposure'], d['disaster_months'], share))
+    eq0 = eq.iloc[0]
+    print('\n七年汇总（pt，按起始本金折算，可跨年相加）')
+    sc = {k: v / eq0 * 100 for k, v in agg.items() if k != '__cash__'}
+    for c, v in sorted(sc.items(), key=lambda x: -x[1]):
+        print('  %-28s %+7.2f' % ('%s %s' % (c, NAMES.get(c, '')), v))
+    print('  %-28s %+7.2f' % ('现金', agg.get('__cash__', 0) / eq0 * 100))
+    resid7 = total - sum(sc.values()) - agg.get('__cash__', 0) / eq0 * 100
+    print('  %-28s %+7.2f' % ('残差（摩擦/漂移/时点）', resid7))
+    go = sc.get('000217', 0) + sc.get('006476', 0)
+    print('  黄金+原油合计 %+.2f（占累计 %.0f%%），其余八个合计 %+.2f'
+          % (go, go / total * 100, sum(sc.values()) - go))
     print('\n分年贡献明细（pt；标的 + 现金 + 残差 = 当年收益）')
     for y, d in detail.items():
         items = sorted(d['contrib'].items(), key=lambda x: -abs(x[1]))
