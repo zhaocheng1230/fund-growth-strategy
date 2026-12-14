@@ -1,0 +1,57 @@
+{
+ "window": {
+  "total": 31.87,
+  "trades": 313,
+  "years": {
+   "2020": {
+    "ret": 3.97,
+    "mdd": -3.55,
+    "exposure": 46.8,
+    "trades": 39,
+    "disaster_months": 3
+   },
+   "2021": {
+    "ret": 0.57,
+    "mdd": -3.71,
+    "exposure": 32.0,
+    "trades": 40,
+    "disaster_months": 10
+   },
+   "2022": {
+    "ret": 0.47,
+    "mdd": -3.78,
+    "exposure": 21.7,
+    "trades": 34,
+    "disaster_months": 12
+   },
+   "2023": {
+    "ret": -1.09,
+    "mdd": -5.4,
+    "exposure": 33.0,
+    "trades": 50,
+    "disaster_months": 7
+   },
+   "2024": {
+    "ret": 3.81,
+    "mdd": -5.93,
+    "exposure": 63.6,
+    "trades": 47,
+    "disaster_months": 0
+   },
+   "2025": {
+    "ret": 10.98,
+    "mdd": -5.93,
+    "exposure": 65.5,
+    "trades": 54,
+    "disaster_months": 0
+   },
+   "2026": {
+    "ret": 10.16,
+    "mdd": -5.93,
+    "exposure": 43.1,
+    "trades": 49,
+    "disaster_months": 5
+   }
+  }
+ }
+}
