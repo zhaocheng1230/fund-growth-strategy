@@ -139,6 +139,7 @@ python engine/growth_v20.py --gap engine/data/gap_lag1.csv   # 去前视口径�
 python engine/assert_v20.py             # 回归断言：全绿代表数字未漂移
 python engine/assert_v20.py --no-lookahead                  # 去前视口径断言
 python engine/cross_start.py            # 跨起点稳健性：换起点重跑
+python engine/scripts/exit_review.py    # 卖点质量：卖出后 20 交易日前向收益（--save 写成交流水）
 ```
 
 `engine/expected_public.json` 是这条公开数据链路的基准结果，用于回归比对：
@@ -153,6 +154,23 @@ python engine/cross_start.py            # 跨起点稳健性：换起点重跑
 - 三档仓位（30/55/80、30/65/80，Calmar 0.26~0.34）
 - 池子加减（加创业板/医药、去红利，均为路径混沌点）
 - 等权、动量加权、换手硬上限、月末信号提前 1 日、推迟 1 日确认、取消硬止损
+
+### 卖出怎么样：卖点质量复盘（2026）
+
+`engine/scripts/exit_review.py` 把每一笔 SELL/TRIM 拉出「卖出日 → 第 20 个交易日」的前向收益，并与 005658 同期对比。
+截至 2026-12-02（26 笔到窗口）：
+
+| 卖出理由 | 笔数 | 前向均值 | 中位 | 躲跌率（≤−2%） | 平均超额 | 金额影响（权重×10 万×前向） |
+|---|---|---|---|---|---|---|
+| 破MA | 15 | −1.28% | −0.79% | 33.3% | +0.16pt | −2,300 元 |
+| 调仓 | 9 | +0.34% | +0.32% | 11.1% | −0.08pt | +2,152 元 |
+| 止损 | 2 | +20.40% | +20.40% | 50% | +19.46pt | +3,264 元 |
+
+- 破MA 是主出场通道：卖掉后多数继续走弱，闸门整体合格，不需要收或放。
+- 调仓/再平衡型卖出基本零信息，是纯摩擦成本，不必优化。
+- 止损样本只有 2 笔，其中 007301 国联安中证半导体ETF联接C 在 2026-05-31 于阶段底部止损（3.8770 → 20 日后 5.5573，+43.34%、超额 +40.26pt），把 −12% 阈值的问题显性化了。n 太小，不改参数；样本满 5 笔再议。
+
+口径提醒：本节成交价与金额是**公开累计净值**（仓库数据链），与第 3 节复权口径在成交日、价位上会有 1 个交易日与分红处理上的差异，结论方向一致。
 
 ## 5. 已知限制
 
@@ -175,12 +193,15 @@ engine/assert_v20.py          # 回归断言（锁死关键数字，--no-lookahe
 engine/cross_start.py         # 跨起点稳健性（换起点重跑）
 engine/scripts/build_nav.py   # 公开净值抓取
 engine/scripts/build_gap.py   # gap 月度序列生成（--lag 1 = 去前视版）
+engine/scripts/exit_review.py # 卖出后 20 交易日复盘（卖点质量，--save 写成交流水）
 engine/scripts/update_expected.py  # 重生成回归基准
 engine/data/gap.csv           # gap 月度序列（同月口径）
 engine/data/gap_lag1.csv      # gap 月度序列（滞后 1 月，去前视）
 engine/data/pool_nav.csv      # 运行 build_nav.py 后生成（不入库）
+engine/data/shadow_trades.csv # 2026 影子成交流水（52 笔，由 exit_review.py --save 生成）
 engine/expected_public.json   # 公开净值口径基准结果（两套 gap 口径）
 docs/strategy_notes.md        # 设计与实验记录摘要
+docs/decision_log_20261214.md # 2026-12-14 决策日志（输出层修复 + 卖点复盘首版）
 ```
 
 ## 免责声明
