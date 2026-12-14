@@ -48,6 +48,14 @@ def main():
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
 
+    ddir = a.data_dir or os.path.join(g.ROOT, 'data')
+    if not os.path.exists(os.path.join(ddir, 'pool_nav.csv')):
+        print('缺少 %s/pool_nav.csv：先跑 python engine/scripts/build_nav.py（维一直基金公开接口）' % ddir)
+        return 1
+    if a.ledger and not os.path.exists(a.ledger):
+        print('缺少成交流水 %s：先跑 python engine/scripts/exit_review.py --save 生成' % a.ledger)
+        return 1
+
     P, _, _, _, _, _ = g.load(data_dir=a.data_dir)
     asof = pd.Timestamp(a.asof) if a.asof else P.index[-1]
     asof = min(asof, P.index[-1])
