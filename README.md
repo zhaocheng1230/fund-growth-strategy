@@ -6,6 +6,7 @@
 **在线版（手机可读、适合转发）**：<https://xcnl8g9n33si.doubao.link/app/app_17kx7h8xyjj>
 
 > 2026-12-13 起在线版换到新建的应用「成长策略V2.0_纯净版」。旧链接 `app_17kugcafvnb` 内容相同但应用名仍是「成长策略V1.8_影子账户」（应用名创建后不可改），已弃用。
+> 2026-12-14 在线版已同步逐年归因（七年 +39.65% 里黄金+原油占 81%）、三个口径声明（gap 同月/滞后、2026 起跑口径、盘中噪声）与复现命令。
 
 - 标的池：10 只场外指数/主题基金（全部 C 类）
 - 调仓频率：每月最后一个交易日
@@ -155,6 +156,7 @@ python engine/growth_v20.py             # 复算五个区间 + 输出最新状�
 python engine/growth_v20.py --gap engine/data/gap_lag1.csv   # 去前视口径复算
 python engine/assert_v20.py             # 回归断言：全绿代表数字未漂移
 python engine/assert_v20.py --no-lookahead                  # 去前视口径断言
+python engine/assert_yearly.py                              # 逐年贡献表断言（逐年收益/回撤/暴露/笔数 + 分解闭合 + 残差量级）
 python engine/cross_start.py            # 跨起点稳健性：换起点重跑
 python engine/scripts/exit_review.py    # 卖点质量：卖出后 20 交易日前向收益（--save 写成交流水）
 ```
@@ -163,6 +165,10 @@ python engine/scripts/exit_review.py    # 卖点质量：卖出后 20 交易日�
 口径为**公开累计净值**（分红按现金分配，不按复权再投资），与第 3 节「复权净值」口径存在系统性差异，
 主要来自原油（006476）的分红处理。2026 年内两者几乎一致（+4.40% vs +4.41%），
 七年区间差异放大（+32.34% vs +39.65%）。两种口径的差异本身也是可复核结论，不要当成 bug。
+
+`engine/expected_yearly.json` 是逐年贡献表的基准（七年累计 31.87%、313 笔，逐年 ret/mdd/exposure/trades/灾档月）。
+它与 `assert_v20.py` 的分工：前者锁区间总数，后者锁**分年切片与标的分解**——2026-12-14 就出过一次区间总数不变、
+而逐年表整体坏掉的事故（平均暴露年年 0.0%、标的贡献全空、残差吞掉全部收益），所以两者都要有。
 
 已否决的结构（都有数据支撑，不重复做）：
 
@@ -202,12 +208,15 @@ python engine/scripts/exit_review.py    # 卖点质量：卖出后 20 交易日�
 7. 2025-10 的 UNRATE 因统计停摆缺失，该月 gap 由分量沿用补出（0.5672）；
    FRED 数据修订会让 gap 微动（当前逐位复现最大误差 1.2e-4）。
 8. 「今年收益」有起跑口径差：带仓跨年与空仓起跑在影子账户出生年 2026 相差 5.66pt（+10.07% vs +4.41%），2027 年起自然合拢。
+9. 逐年贡献的残差项（−9.11pt）是换手路径与复利交叉项的合计，无法进一步拆到单只标的；逐年分解只保证闭合到 0.02pt，不保证归因到个股万分位。
 
 ## 6. 目录
 
 ```
 engine/growth_v20.py          # 策略引擎（自包含，规则唯一真源）
 engine/assert_v20.py          # 回归断言（锁死关键数字，--no-lookahead 切去前视口径）
+engine/assert_yearly.py       # 逐年表断言（锁逐年收益/回撤/暴露/笔数、分解闭合、残差量级）
+engine/expected_yearly.json   # 逐年表基准（--update 重生成）
 engine/cross_start.py         # 跨起点稳健性（换起点重跑）
 engine/scripts/build_nav.py   # 公开净值抓取
 engine/scripts/build_gap.py   # gap 月度序列生成（--lag 1 = 去前视版）
