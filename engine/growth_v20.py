@@ -26,11 +26,45 @@ CLUSTER = {'005658': 'A股宽基', '005919': 'A股宽基', '007301': 'A股科技
 
 PAIR = {'000217', '006476'}  # 黄金 + 原油：不同簇，35% 同簇上限覆盖不到合并暴露
 
+# 场外赎回费真实表（2026-12-15 抓自天天基金费率页；C 类申购费 0，销售服务费已计入净值）
+# 结构：(持有天数上限, 费率)，按持有天数从小到大匹配；FIFO 计算（基金合同规定先进先出）
+FEE_REAL = {
+    '000217': [(7, 0.015), (30, 0.001), (10 ** 9, 0.0)],
+}
+FEE_REAL_DEFAULT = [(7, 0.015), (10 ** 9, 0.0)]
+
+
+def _fee_rate(code, days):
+    for lim, r in FEE_REAL.get(code, FEE_REAL_DEFAULT):
+        if days < lim:
+            return r
+    return 0.0
+
+
+def _sell_cash(pos, c, d, sh_q, px, cfg):
+    """按 FIFO 逐笔扣赎回费，返回到手现金。fee_mode='real' 时用真实阶梯表，否则按 cfg['fee']。"""
+    if cfg.get('fee_mode') != 'real':
+        return sh_q * px * (1 - cfg['fee'])
+    lots = pos[c].get('lots')
+    if not lots:
+        return sh_q * px * (1 - cfg['fee'])
+    remain, fee_amt, new = sh_q, 0.0, []
+    for ld, lsh in lots:
+        if remain <= 1e-12:
+            new.append([ld, lsh]); continue
+        take = min(lsh, remain)
+        remain -= take
+        fee_amt += take * px * _fee_rate(c, (d - ld).days)
+        if lsh - take > 1e-12:
+            new.append([ld, lsh - take])
+    pos[c]['lots'] = new
+    return sh_q * px - fee_amt
+
 BASE = dict(top_n=5, ma=60, dev=0.25, fee=0.002, band=0.05, stop=-0.12,
             cap_lo=0.30, cap_hi=0.80, gap_line=1.8, single=0.25, cluster=0.35,
             eb=0.0, xb=0.0, ec=1, early=0, same_day=False,
             tp_dev=None, tp_mode='exit', cap3=False, gap_mid=0.5, cap_mid=0.55,
-            pool=None, sigma_k=0.0, seed=0)
+            pool=None, sigma_k=0.0, seed=0, cash_rate=0.013)
 
 WINS = {'2026': ('2026-01-02', '2026-12-02'),
         '2024-26': ('2024-01-02', '2026-12-02'),
@@ -198,7 +232,7 @@ def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None):
         for c in list(pend_exit):
             if c in pos and not pd.isna(px[c]):
                 sh_q = pos[c]['sh'] * pend_pct.get(c, 1.0)
-                cash += sh_q * px[c] * (1 - cfg['fee'])
+                cash += _sell_cash(pos, c, d, sh_q, px[c], cfg)
                 n_ex += 1
                 n_tr += 1
                 trades.append(dict(d=str(d.date()), side='SELL', code=c,
@@ -215,7 +249,7 @@ def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None):
                 cur = pos[c]['sh'] * px[c]
                 if cur - tgt > cfg['band'] * pv0:
                     sh = min((cur - tgt) / px[c], pos[c]['sh'])
-                    cash += sh * px[c] * (1 - cfg['fee'])
+                    cash += _sell_cash(pos, c, d, sh, px[c], cfg)
                     pos[c]['sh'] -= sh
                     n_tr += 1
                     trades.append(dict(d=str(d.date()), side='TRIM', code=c,
@@ -229,8 +263,9 @@ def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None):
                 if amt > cfg['band'] * pv0 and amt * (1 + cfg['fee']) <= cash:
                     if c in pos:
                         pos[c]['sh'] += amt / px[c]
+                        pos[c].setdefault('lots', []).append([d, amt / px[c]])
                     else:
-                        pos[c] = dict(sh=amt / px[c], pk=px[c], buy=d, why='建仓')
+                        pos[c] = dict(sh=amt / px[c], pk=px[c], buy=d, why='建仓', lots=[[d, amt / px[c]]])
                     cash -= amt * (1 + cfg['fee'])
                     n_tr += 1
                     trades.append(dict(d=str(d.date()), side='BUY', code=c,
@@ -265,13 +300,13 @@ def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None):
             rebal = _weights(d, cfg, _signals(d, cfg, P, MOM, VOL20, VOL60, ma_now, pxs),
                              P, GAP)
         if d not in dm:
-            cash *= 1.013 ** (1 / 252)
+            cash *= (1 + cfg.get('cash_rate', 0.013)) ** (1 / 252)
 
         if cfg['same_day']:
             for c in trig:
                 if c in pos and not pd.isna(px[c]):
                     sh_q = pos[c]['sh'] * frac.get(c, 1.0)
-                    cash += sh_q * px[c] * (1 - cfg['fee'])
+                    cash += _sell_cash(pos, c, d, sh_q, px[c], cfg)
                     n_ex += 1; n_tr += 1
                     trades.append(dict(d=str(d.date()), side='SELL', code=c,
                                        px=round(px[c], 4), amt=round(sh_q * px[c], 2),
@@ -286,7 +321,7 @@ def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None):
                     cur = pos[c]['sh'] * px[c]
                     if cur - tgt > cfg['band'] * pv1:
                         sh = min((cur - tgt) / px[c], pos[c]['sh'])
-                        cash += sh * px[c] * (1 - cfg['fee'])
+                        cash += _sell_cash(pos, c, d, sh, px[c], cfg)
                         pos[c]['sh'] -= sh
                         n_tr += 1
                         trades.append(dict(d=str(d.date()), side='TRIM', code=c,
@@ -301,7 +336,7 @@ def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None):
                         if c in pos:
                             pos[c]['sh'] += amt / px[c]
                         else:
-                            pos[c] = dict(sh=amt / px[c], pk=px[c], buy=d, why='建仓')
+                            pos[c] = dict(sh=amt / px[c], pk=px[c], buy=d, why='建仓', lots=[[d, amt / px[c]]])
                         cash -= amt * (1 + cfg['fee'])
                         n_tr += 1
                         trades.append(dict(d=str(d.date()), side='BUY', code=c,
@@ -370,11 +405,20 @@ if __name__ == '__main__':
     ap.add_argument('--gap', default=None,
                     help='gap.csv 路径（默认 engine/data/gap.csv）。'
                          '去前视对照：--gap engine/data/gap_lag1.csv')
+    ap.add_argument('--fee-mode', default=None, choices=['flat', 'real'],
+                    help='费用口径：flat=每次成交统一 0.2%%（默认，历史归档口径）；'
+                         'real=按场外赎回费真实阶梯 + FIFO（<7 天 1.5%%，≥7 天 0）')
+    ap.add_argument('--cash-rate', type=float, default=None,
+                    help='现金年化收益率，默认 0.013；0.018 = 活期+与短债两层')
     a = ap.parse_args()
     cfg = dict(BASE, same_day=True)
+    if a.fee_mode:
+        cfg['fee_mode'] = a.fee_mode
+    if a.cash_rate:
+        cfg['cash_rate'] = a.cash_rate
     for w, (a0, b0) in WINS.items():
         r = run(a0, b0, cfg, gap_file=a.gap)
         print(w, f"{r['tot']:+.2f}% / mdd {r['mdd']:.2f}% / Calmar {r['calmar']:.2f} / {r['trades']} 笔")
-    st = current(gap_file=a.gap)
+    st = current(cfg, gap_file=a.gap)
     print(json.dumps({k: v for k, v in st.items() if k != 'radar'},
                      ensure_ascii=False, indent=1))
