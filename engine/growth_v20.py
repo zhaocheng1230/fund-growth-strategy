@@ -1,16 +1,9 @@
-# -*- coding: utf-8 -*-
-"""成长策略 V2.0 引擎（自包含版）
+"""V2.0 成长策略引擎（场外基金月频动量轮动 + gap 宏观档位）。
 
-规则来源：README.md 第 1—2 节 / docs/strategy_notes.md
-执行口径：14:30 看盘决策 → 15:00 前提交 → 当日净值成交（same_day=True）
-数据：engine/data/pool_nav.csv（由 engine/scripts/build_nav.py 生成）
-      engine/data/gap.csv（宏观 gap 月度序列）
-
-本文件不依赖任何私有数据，可直接 python engine/growth_v20.py 复算。
+规则唯一真源：改这里就跑这里，不在别处复制参数。
 """
-import json
 import os
-
+import json
 import numpy as np
 import pandas as pd
 
@@ -19,17 +12,21 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 POOL = ['005658', '005919', '007301', '001595', '012644',
         '012349', '018044', '000217', '006476', '007195']
 
-CLUSTER = {'005658': 'A股宽基', '005919': 'A股宽基', '007301': 'A股科技',
-           '001595': 'A股金融', '012644': 'A股红利', '012349': '港股科技',
-           '018044': '海外QDII', '000217': '黄金', '006476': '原油',
-           '007195': '债券'}
+CLUSTER = {
+    '005658': 'A股宽基', '005919': 'A股宽基',
+    '007301': 'A股科技', '001595': 'A股金融', '012644': 'A股红利',
+    '012349': '港股科技', '018044': '海外QDII',
+    '000217': '黄金', '006476': '原油', '007195': '债券',
+}
 
-PAIR = {'000217', '006476'}  # 黄金 + 原油：不同簇，35% 同簇上限覆盖不到合并暴露
+# 黄金与原油分属两个簇，同簇 35% 上限管不住两者合并暴露，单独观测/可选限制
+PAIR = {'000217', '006476'}
 
-# 场外赎回费真实表（2026-12-15 抓自天天基金费率页；C 类申购费 0，销售服务费已计入净值）
-# 结构：(持有天数上限, 费率)，按持有天数从小到大匹配；FIFO 计算（基金合同规定先进先出）
+# 场外基金真实赎回费阶梯（持有自然日 → 费率），FIFO 判定持有期
+# 数据源：天天基金 f10 基金费率页（jjfl_<code>.html），2026-12-15 抳取
 FEE_REAL = {
-    '000217': [(7, 0.015), (30, 0.001), (10 ** 9, 0.0)],
+    '000217': [(7, 0.015), (30, 0.001), (10 ** 9, 0.0)],   # 华安黄金ETF联接C：<7天1.5%，7-30天0.1%
+    '006476': [(7, 0.015), (30, 0.005), (10 ** 9, 0.0)],   # 南方原油C：<7天1.5%，7-30天0.5%
 }
 FEE_REAL_DEFAULT = [(7, 0.015), (10 ** 9, 0.0)]
 
@@ -60,11 +57,12 @@ def _sell_cash(pos, c, d, sh_q, px, cfg):
     pos[c]['lots'] = new
     return sh_q * px - fee_amt
 
+
 BASE = dict(top_n=5, ma=60, dev=0.25, fee=0.002, band=0.05, stop=-0.12,
             cap_lo=0.30, cap_hi=0.80, gap_line=1.8, single=0.25, cluster=0.35,
             eb=0.0, xb=0.0, ec=1, early=0, same_day=False,
             tp_dev=None, tp_mode='exit', cap3=False, gap_mid=0.5, cap_mid=0.55,
-            pool=None, sigma_k=0.0, seed=0, cash_rate=0.013)
+            pool=None, sigma_k=0.0, seed=0, cash_rate=0.013, min_hold=0)
 
 WINS = {'2026': ('2026-01-02', '2026-12-02'),
         '2024-26': ('2024-01-02', '2026-12-02'),
@@ -292,6 +290,9 @@ def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None):
                 pos[c]['why'] = '止盈'; trig.append(c)
                 frac[c] = 0.5 if cfg['tp_mode'] == 'trim' else 1.0
             elif below[c] >= cfg['ec']:
+                mh = cfg.get('min_hold', 0)
+                if mh and (d - pos[c]['buy']).days < mh:
+                    continue  # 建仓未满 mh 天：破 MA 暂不出，避开 1.5% 惩罚性赎回费
                 pos[c]['why'] = '破MA'; trig.append(c); frac[c] = 1.0
 
         rebal = None
@@ -407,7 +408,10 @@ if __name__ == '__main__':
                          '去前视对照：--gap engine/data/gap_lag1.csv')
     ap.add_argument('--fee-mode', default=None, choices=['flat', 'real'],
                     help='费用口径：flat=每次成交统一 0.2%%（默认，历史归档口径）；'
-                         'real=按场外赎回费真实阶梯 + FIFO（<7 天 1.5%%，≥7 天 0）')
+                         'real=按场外赎回费真实阶梯 + FIFO（<7 天 1.5%%，≥ 7 天 0）')
+    ap.add_argument('--min-hold', type=int, default=None,
+                    help='建仓后 N 个自然日内不触发破MA出场（避开 1.5%% 惩罚性赎回费），'
+                         '默认 0=不启用；7 与赎回费 7 天门槛对齐，实测 7~15 为平台')
     ap.add_argument('--cash-rate', type=float, default=None,
                     help='现金年化收益率，默认 0.013；0.018 = 活期+与短债两层')
     a = ap.parse_args()
@@ -416,6 +420,8 @@ if __name__ == '__main__':
         cfg['fee_mode'] = a.fee_mode
     if a.cash_rate:
         cfg['cash_rate'] = a.cash_rate
+    if a.min_hold:
+        cfg['min_hold'] = a.min_hold
     for w, (a0, b0) in WINS.items():
         r = run(a0, b0, cfg, gap_file=a.gap)
         print(w, f"{r['tot']:+.2f}% / mdd {r['mdd']:.2f}% / Calmar {r['calmar']:.2f} / {r['trades']} 笔")
