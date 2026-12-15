@@ -123,7 +123,7 @@ python engine/assert_v20.py             # 回归断言（--no-lookahead 切去�
 python engine/assert_yearly.py          # 逐年表断言（分年收益/回撤/暴露/笔数 + 分解闭合）
 python engine/scripts/fee_caliber_test.py         # 费用×现金四格矩阵
 python engine/scripts/pair_cap_test.py            # 黄金+原油合并上限对照
-gap_threshold_sweep.py                            # gap 阈值 1.50~2.20 一维扇描
+python engine/scripts/gap_threshold_sweep.py      # gap 阈值 1.50~2.20 一维扇描
 python engine/cross_start.py            # 跨起点稳健性
 python engine/scripts/exit_review.py    # 卖点质量（--save 写成交流水）
 ```
