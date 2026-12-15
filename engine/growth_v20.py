@@ -24,6 +24,8 @@ CLUSTER = {'005658': 'A股宽基', '005919': 'A股宽基', '007301': 'A股科技
            '018044': '海外QDII', '000217': '黄金', '006476': '原油',
            '007195': '债券'}
 
+PAIR = {'000217', '006476'}  # 黄金 + 原油：不同簇，35% 同簇上限覆盖不到合并暴露
+
 BASE = dict(top_n=5, ma=60, dev=0.25, fee=0.002, band=0.05, stop=-0.12,
             cap_lo=0.30, cap_hi=0.80, gap_line=1.8, single=0.25, cluster=0.35,
             eb=0.0, xb=0.0, ec=1, early=0, same_day=False,
@@ -128,6 +130,24 @@ def _weights(d, cfg, sig, P, GAP):
             s2 = sum(w[c] for c in grp)
             for c in grp:
                 w[c] = w[c] / s2 * cfg['cluster']
+    pc = cfg.get('pair_cap')
+    if pc:
+        pr = [c for c in w if c in PAIR]
+        s_p = sum(w[c] for c in pr)
+        if len(pr) > 1 and s_p > pc:
+            others = [c for c in w if c not in PAIR]
+            if cfg.get('pair_mode') == 'realloc' and others:
+                so = sum(w[c] for c in others)
+                for c in others:
+                    w[c] += (s_p - pc) * (w[c] / so)
+                for c in pr:
+                    w[c] = w[c] / s_p * pc
+                for c in w:
+                    if w[c] > cfg['single']:
+                        w[c] = cfg['single']
+            else:
+                for c in pr:
+                    w[c] = w[c] / s_p * pc
     cp = _cap(d, cfg, GAP)
     s3 = sum(w.values())
     if s3 > cp:
