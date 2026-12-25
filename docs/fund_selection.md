@@ -178,6 +178,7 @@ Wind 全市场检索：跟踪「中证全指半导体」的场外基金只有国
 - **六门槛**：同指数 ｜ C 类 ｜ 费率低 ≥0.30pt ｜ 规模 ≥ 主 2 倍且 ≥10 亿 ｜ 无限购 ｜ 跟踪不劣化（数据缺，记待核）；
   再加「**预计持有 ≥1 年**」（0.4% 往返 ÷ 0.30pt/年 ≈ 0.9 年回本）。当前 **0 只候选全过**：沪深300 费率差只有 0.10pt、中证500 规模只差 0.09 倍、恒生 费率差 0.25 且暂停申购、黄金 规模 13.8 亿 vs 280.8 亿、原油 暂停申购、短债 费率差 0.05pt。
 - 结论：**这张卡的作用是防「越换越差还自以为便宜」，不是提高换基收益；现在不换。**
+- 复算：`engine/scripts/select_aux_switch_sim.py`（情景 S0~S5 与六门槛逐候选检查都在其中；数据快照写死在脚本 `DATA` 里，属 2026-12-25 版；评分 Top1 自 v1.1 未变，所以 S1/S2 的结论对 v1.3 照旧）。
 
 ## 8. 复算
 
@@ -186,6 +187,8 @@ python engine/scripts/select_aux.py --selftest     # 评分卡断言
 python engine/scripts/select_aux.py                # 20 只主/备 评分 + 分品种结论
 python engine/scripts/select_aux_bond.py --selftest
 python engine/scripts/select_aux_bond.py           # 短债专用卡
+python engine/scripts/select_aux_switch_sim.py --selftest
+python engine/scripts/select_aux_switch_sim.py      # 换基收益测算 S0~S5 + 六门槛逐候选检查（写回 engine/data/select_aux_switch_sim.csv）
 ```
 
 | 文件 | 内容 |
@@ -194,6 +197,7 @@ python engine/scripts/select_aux_bond.py           # 短债专用卡
 | `engine/data/select_aux_v13_scores.csv` | 46 只 / 9 组 的 费率、损耗、到手分、v1.1→v1.3 评分 |
 | `engine/data/select_aux_semi_family.csv` | 8 只半导体 C 类 的 跟踪指数收益与跟踪损耗 |
 | `engine/data/select_aux_bond_data.csv` | 5 只短债 的 久期与收益（债基卡输入） |
+| `engine/data/select_aux_switch_sim.csv` | 换基测算汇总 S0~S5（近1年 / 年化2年 / 年化3年 / 换基数） |
 
 ## 9. 局限与验证时点
 
