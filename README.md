@@ -130,6 +130,7 @@ python engine/cross_start.py            # 跨起点稳健性
 python engine/scripts/exit_review.py    # 卖点质量（--save 写成交流水）
 python engine/scripts/select_aux.py --selftest && python engine/scripts/select_aux.py   # 选基辅策略 v1.3 评分（20 只主/备）
 python engine/scripts/select_aux_bond.py --selftest && python engine/scripts/select_aux_bond.py   # 短债专用筛选卡
+python engine/scripts/select_aux_switch_sim.py --selftest && python engine/scripts/select_aux_switch_sim.py   # 换基收益测算 S0~S5 + 六门槛逐候选检查
 ```
 
 `engine/expected_public.json` 是**公开累计净值**链的基准（分红按现金分配，不按复权再投资）；与主表的复权口径存在系统性差异，主要来自原油分红，2026 年内几乎一致、七年区间会放大。两种口径都算可复核结论，不当 bug。
@@ -145,7 +146,7 @@ python engine/scripts/select_aux_bond.py --selftest && python engine/scripts/sel
 | 卖出理由 | 笔数 | 前向均值 | 中位 | 躲跌率（≤−2%） | 平均超额 | 金额影响（权重×10 万×前向） |
 |---|---|---|---|---|---|---|
 | 破MA | 15 | −1.28% | −0.79% | 33.3% | +0.16pt | −2,300 元 |
-| 调仓 | 9 | +0.34% | +0.32% | 11.1% | −0.08pt | +2,152 元 |
+| 调仓 | 9 | +0.34% | +0.32% | 15.4% | −0.08pt | +2,152 元 |
 | 止损 | 2 | +20.40% | +20.40% | 50% | +19.46pt | +3,264 元 |
 
 破MA 是主出场通道、闸门整体合格；调仓卖出接近零信息，是纯摩擦。止损只有 2 笔（其中 007301 在 2026-05-31 阶段底部止损、20 日后 +43%），n 太小不改参数，满 5 笔再议。
@@ -181,6 +182,7 @@ python engine/scripts/select_aux_bond.py --selftest && python engine/scripts/sel
 - **历史业绩不当加分项**：前 1 年收益 → 后 1 年组内秩 −0.07、前 2 年 −0.31（无预测力）；费率 −0.44 是唯一稳定预测项。业绩只做「核验/扣分」，不追涨
 - **结果**：9 组 46 只评分中，现主 8 只有同类可比（3 第 1 / 2 第 2 / 3 第 3，无后 1/3）；007301 独苗指数改用跟踪损耗作外部标尺（1 年 −1.19pt / 3 年 −4.80pt，族内中位 −0.54 / −4.62）
 - **换基测算**：10 品种等权按评分硬换，近 1 年 +0.56% vs 现主 +1.14%（−0.58pt，原油一只 −6.29pt 拖的）；六门槛（同指数｜C 类｜费率低 ≥0.30pt｜规模 ≥ 主 2 倍且 ≥10 亿｜无限购｜跟踪不劣化）+「预计持有 ≥1 年」当前 **0 只通过** → **现在不换**
+- 换基测算与六门槛逐候选检查由 `engine/scripts/select_aux_switch_sim.py` 复算；评分 Top1 自 v1.1 起未变，故 S1/S2 结论对 v1.3 照旧
 - **这张卡是筛风险、降成本的体检表，不是收益引擎**；只在预计持有 ≥1 年时有效（近 1/2 年窗口组内秩 0.34/0.43，≤6 个月 ≈0，近 3 年转负）
 - 短债另用专用卡（规模 25｜费率 20｜机构占比 15｜申赎状态 15｜久期适中度 25），不与主卡混用
 
@@ -202,6 +204,7 @@ engine/scripts/update_expected.py       # 重生成回归基准
 engine/scripts/yearly_contrib.py        # 逐年贡献表（标的+现金+残差分解）
 engine/scripts/select_aux.py            # 选基辅策略 v1.3 评分卡（同品种主/备，--selftest）
 engine/scripts/select_aux_bond.py       # 短债专用筛选卡（--selftest）
+engine/scripts/select_aux_switch_sim.py # 换基收益测算 S0~S5 + 六门槛逐候选检查（--selftest）
 engine/data/gap.csv           # gap 月度序列（同月口径）
 engine/data/gap_lag1.csv      # gap 月度序列（滞后 1 月）
 engine/data/pool_nav.csv      # build_nav.py 生成（不入库）
@@ -211,6 +214,7 @@ engine/data/select_aux_data.csv         # 20 只主/备 评分输入（含近1�
 engine/data/select_aux_v13_scores.csv   # 46 只 / 9 组 v1.1→v1.3 评分对比
 engine/data/select_aux_semi_family.csv  # 8 只半导体 C 类 跟踪损耗
 engine/data/select_aux_bond_data.csv    # 5 只短债 债基卡输入
+engine/data/select_aux_switch_sim.csv   # 换基测算汇总（S0~S5：近1年/2年/3年年化 + 换基数）
 
 docs/strategy_notes.md        # 设计与实验记录（含扇描双链结论）
 docs/yearly_contribution.md   # 逐年贡献表（收益/回撤/暴露/灾档月 + 分解）
