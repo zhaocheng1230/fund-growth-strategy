@@ -3,12 +3,15 @@
 
 口径与声明：
 - 10 个品种等权（各 10%）组成组合；每个品种取 现主基金 / 评分优选 / 等权组均。
+- **S0 是 10 品种等权买入持有（每只 10%、无现金、无 gap 档位、无 MA60/止损出场，只扣换基 0.4%），
+  不要与主引擎的 2026 年 +4.41%（5 只持仓 + 现金 1.3% + 30%/80% 档位 + 出场规则）并排看、更不可相减。**
 - 收益率：Wind 复权单位净值增长率，近1年直接年化；近2/3年按 (1+累计)^(1/n)-1 年化。
 - 换基成本：一次往返 0.4%（V2.0 单边 0.2%），只对发生切换的品种扣除，按窗口年数摊。
 - **前视偏差**：评分用的是 2026-12-25 的费率/规模/治理；费率基本稳定，规模/治理会变。
   → 本测算是"事后对照"，不是可交易的样本外验证；只用来量化量级。
 - 情景：S0 现主；S1 主/备二选一按 v1.1 评分换（打平不换）；S2 扩样同指数最优（含债基卡）；
-        S3 六门槛过滤（同指数+C类+费率低≥0.30pt+规模≥主2倍且≥10亿+无限购+跟踪不劣化）。
+        S3 六门槛过滤（同指数+C类+费率低≥0.30pt+规模≥主2倍且≥10亿+无限购+跟踪不劣化）；
+        S4 只换能买的（排除限购）；S5 规模门槛放宽到 1.5 倍且 ≥10 亿（其余同 S3）。
 用法：python engine/scripts/select_aux_switch_sim.py [--selftest]
 输出：engine/data/select_aux_switch_sim.csv
 """
@@ -165,6 +168,37 @@ def run():
     return summary
 
 
+def _scores_csv():
+    """定位 v1.1→v1.3 评分对比表（ops 版同目录；仓库版在 ../data/）。"""
+    for p in (os.path.join(BASE, "..", "data", "select_aux_v13_scores.csv"),
+              os.path.join(BASE, "select_aux_v13_scores.csv")):
+        if os.path.exists(p):
+            return p
+    raise FileNotFoundError("select_aux_v13_scores.csv")
+
+
+def check_consistency():
+    """防静默脱节：脚本内评分快照必须等于评分卡表 v11；9 组 v11 Top1 必须等于 v13 Top1。"""
+    s = pd.read_csv(_scores_csv(), dtype={"代码": str})
+    s["代码"] = s["代码"].str.zfill(6)
+    df = load()
+    hit, miss = 0, set()
+    for _, r in df.iterrows():
+        row = s[s["代码"] == r["代码"]]
+        if row.empty:
+            miss.add(r["代码"])
+            continue
+        hit += 1
+        assert abs(float(row["v11"].iloc[0]) - r["评分"]) < 0.05, f"{r['代码']} 脚本评分 {r['评分']} != 表 v11 {row['v11'].iloc[0]}"
+    # 3 只不在 46 只评分表内：007301（同指数独苗，业绩不计分）、006476 / 160723（原油同类 <3 只，样本不足不计分）
+    assert miss == {"007301", "006476", "160723"}, f"评分表对不上的代码集合变了：{sorted(miss)}"
+    assert hit == 18, f"评分快照对上 {hit} 只（应 18 只）"
+    for g, gg in s.groupby("组"):
+        t11, t13 = gg.loc[gg["v11"].idxmax(), "代码"], gg.loc[gg["v13"].idxmax(), "代码"]
+        assert t11 == t13, f"{g} 组 v11 Top1 {t11} != v13 Top1 {t13}"
+    return hit, s["组"].nunique()
+
+
 def selftest():
     df = load()
     assert len(df) == 21 and df["品种"].nunique() == 10
@@ -173,7 +207,8 @@ def selftest():
     c = df[(df["品种"] == "沪深300") & (df["角色"] == "备")].iloc[0]
     r = six_gates(m, c)
     assert r["费率差pt"] == 0.10 and not r["费率≥0.30"] and r["规模≥2倍且≥10亿"]
-    print("selftest ok")
+    hit, ngrp = check_consistency()
+    print(f"selftest ok（评分快照 == 表 v11：{hit} 只；{ngrp} 组 v11 Top1 == v13 Top1）")
 
 
 if __name__ == "__main__":
