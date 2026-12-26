@@ -71,10 +71,15 @@ WINS = {'2026': ('2026-01-02', '2026-12-02'),
         '2020-26': ('2020-01-02', '2026-12-02')}
 
 
-def load(data_dir=None, gap_file=None):
-    """读入净值矩阵与 gap 序列，返回 (P, RET, VOL20, VOL60, MOM, GAP)。"""
+def load(data_dir=None, gap_file=None, nav_file=None):
+    """读入净值矩阵与 gap 序列，返回 (P, RET, VOL20, VOL60, MOM, GAP)。
+
+    nav_file 缺省 = data_dir/pool_nav.csv（公开累计净值链，build_nav.py 生成）。
+    复权主口径（README 第 3 节主表）：nav_file=engine/data/pool_nav_reinv.csv。
+    复权池必须带预热段（2013-08 起）——少了前 61 个交易日，开头那个月末的动量算不出来。
+    """
     d = data_dir or os.path.join(ROOT, 'data')
-    P = pd.read_csv(os.path.join(d, 'pool_nav.csv'), index_col=0, parse_dates=True)
+    P = pd.read_csv(nav_file or os.path.join(d, 'pool_nav.csv'), index_col=0, parse_dates=True)
     P = P.sort_index().ffill()
     G = pd.read_csv(gap_file or os.path.join(d, 'gap.csv'), dtype={'month': str})
     GAP = {r.month: float(r.gap) for r in G.itertuples()}
@@ -201,10 +206,10 @@ def _signal_days(dates, cfg):
     return out
 
 
-def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None):
+def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None, nav_file=None):
     """跑一段区间。trace=True 额外返回净值曲线与逐笔成交。"""
     cfg = dict(BASE if cfg is None else cfg)
-    P, RET, VOL20, VOL60, MOM, GAP = load(data_dir, gap_file)
+    P, RET, VOL20, VOL60, MOM, GAP = load(data_dir, gap_file, nav_file)
     cfg.setdefault('same_day', True)  # 缺省即 V2.0 口径
     pool = cfg['pool'] or list(P.columns)
     dates = [x for x in P.index if pd.Timestamp(start) <= x <= pd.Timestamp(end)]
@@ -366,14 +371,14 @@ def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None):
     return (res, s, curve, trades) if trace else res
 
 
-def current(cfg=None, data_dir=None, gap_file=None):
+def current(cfg=None, data_dir=None, gap_file=None, nav_file=None):
     """取最新一个交易日的状态快照：档位上限、持仓权重、现金、候选雷达。"""
     cfg = dict(BASE, same_day=True) if cfg is None else cfg
-    P, RET, VOL20, VOL60, MOM, GAP = load(data_dir, gap_file)
+    P, RET, VOL20, VOL60, MOM, GAP = load(data_dir, gap_file, nav_file)
     asof = P.index[-1]
     dates = [x for x in P.index if x.year == asof.year]
     res, s, curve, trades = run(dates[0], asof, cfg, trace=True, data_dir=data_dir,
-                                gap_file=gap_file)
+                                gap_file=gap_file, nav_file=nav_file)
     px = P.loc[asof]
     ma = {c: _ma(P, asof, cfg['ma'], c) for c in P.columns}
     sig = _signals(asof, cfg, P, MOM, VOL20, VOL60, ma)
@@ -406,6 +411,9 @@ if __name__ == '__main__':
     ap.add_argument('--gap', default=None,
                     help='gap.csv 路径（默认 engine/data/gap.csv）。'
                          '去前视对照：--gap engine/data/gap_lag1.csv')
+    ap.add_argument('--nav', default=None,
+                    help='净值池路径（默认 engine/data/pool_nav.csv = build_nav.py 生成的公开累计净值链）。'
+                         '复权主口径：--nav engine/data/pool_nav_reinv.csv（README 第 3 节主表）')
     ap.add_argument('--fee-mode', default=None, choices=['flat', 'real'],
                     help='费用口径：flat=每次成交统一 0.2%%（默认，历史归档口径）；'
                          'real=按场外赎回费真实阶梯 + FIFO（<7 天 1.5%%，≥ 7 天 0）')
@@ -423,8 +431,8 @@ if __name__ == '__main__':
     if a.min_hold:
         cfg['min_hold'] = a.min_hold
     for w, (a0, b0) in WINS.items():
-        r = run(a0, b0, cfg, gap_file=a.gap)
+        r = run(a0, b0, cfg, gap_file=a.gap, nav_file=a.nav)
         print(w, f"{r['tot']:+.2f}% / mdd {r['mdd']:.2f}% / Calmar {r['calmar']:.2f} / {r['trades']} 笔")
-    st = current(cfg, gap_file=a.gap)
+    st = current(cfg, gap_file=a.gap, nav_file=a.nav)
     print(json.dumps({k: v for k, v in st.items() if k != 'radar'},
                      ensure_ascii=False, indent=1))
