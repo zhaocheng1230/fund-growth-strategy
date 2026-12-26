@@ -130,7 +130,7 @@ python engine/cross_start.py            # 跨起点稳健性
 python engine/scripts/exit_review.py    # 卖点质量（--save 写成交流水）
 python engine/scripts/select_aux.py --selftest && python engine/scripts/select_aux.py   # 选基辅策略 v1.3 评分（20 只主/备）
 python engine/scripts/select_aux_bond.py --selftest && python engine/scripts/select_aux_bond.py   # 短债专用筛选卡
-python engine/scripts/select_aux_switch_sim.py --selftest && python engine/scripts/select_aux_switch_sim.py   # 换基收益测算 S0~S5 + 六门槛逐候选检查
+python engine/scripts/select_aux_switch_sim.py --selftest && python engine/scripts/select_aux_switch_sim.py   # 换基收益测算 S0~S5 + 六门槛逐候选检查（--selftest 另核 评分快照==表 v11、9 组 Top1 v11==v13）
 ```
 
 `engine/expected_public.json` 是**公开累计净值**链的基准（分红按现金分配，不按复权再投资）；与主表的复权口径存在系统性差异，主要来自原油分红，2026 年内几乎一致、七年区间会放大。两种口径都算可复核结论，不当 bug。
@@ -182,6 +182,7 @@ python engine/scripts/select_aux_switch_sim.py --selftest && python engine/scrip
 - **历史业绩不当加分项**：前 1 年收益 → 后 1 年组内秩 −0.07、前 2 年 −0.31（无预测力）；费率 −0.44 是唯一稳定预测项。业绩只做「核验/扣分」，不追涨
 - **结果**：9 组 46 只评分中，现主 8 只有同类可比（3 第 1 / 2 第 2 / 3 第 3，无后 1/3）；007301 独苗指数改用跟踪损耗作外部标尺（1 年 −1.19pt / 3 年 −4.80pt，族内中位 −0.54 / −4.62）
 - **换基测算**：10 品种等权按评分硬换，近 1 年 +0.56% vs 现主 +1.14%（−0.58pt，原油一只 −6.29pt 拖的）；六门槛（同指数｜C 类｜费率低 ≥0.30pt｜规模 ≥ 主 2 倍且 ≥10 亿｜无限购｜跟踪不劣化）+「预计持有 ≥1 年」当前 **0 只通过** → **现在不换**
+- 六门槛放宽一档（规模 2 倍→1.5 倍，S5）也只多通过 1 只、影响 −0.02pt ≈ 噪音 → 门槛不过严；**S0 的 +1.14% 是 10 品种等权买入持有，不能与主引擎 2026 年 +4.41%（5 只持仓 + 现金 + gap 档位）并排看**
 - 换基测算与六门槛逐候选检查由 `engine/scripts/select_aux_switch_sim.py` 复算；评分 Top1 自 v1.1 起未变，故 S1/S2 结论对 v1.3 照旧
 - **这张卡是筛风险、降成本的体检表，不是收益引擎**；只在预计持有 ≥1 年时有效（近 1/2 年窗口组内秩 0.34/0.43，≤6 个月 ≈0，近 3 年转负）
 - 短债另用专用卡（规模 25｜费率 20｜机构占比 15｜申赎状态 15｜久期适中度 25），不与主卡混用
