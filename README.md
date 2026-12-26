@@ -41,14 +41,18 @@ gap > 1.8  → 权益上限 30%（灾档）
 gap ≤ 1.8  → 权益上限 80%（非灾档）
 ```
 
-两个口径必须说准，写错会直接改变回测（已用 141 个月逐月实测）：
+上面是定义式；代数展开后等价于 `gap = 5.0 + 1.5 × 核心PCE同比 − 失业率 − FEDFUNDS`（`build_gap.py` 用的就是这一式，两式算出的数完全相同）。
+
+两个口径必须说准，写错会直接改变回测（已用 gap.csv 的 143 个月逐月实测）：
 
 - 通胀项是**核心 PCE**（PCEPILFE），不是总体 PCE；换成 PCEPI 有 23 个月档位会翻。
 - 利率项是 **FEDFUNDS 有效利率**，不是目标区间中值；换成中值只有 2018-12 一个月会翻。
 
 档位是月频离散值，只在月度边界切换。**同月口径含约 1 个月前视**（同月宏观值次月才公布），实盘只能取滞后 1 月口径（`--gap engine/data/gap_lag1.csv`）。两者胜负在两条数据链上方向相反，因此不作为「去前视更好」的证据，只当作口径差；完整对照见 `docs/gap_caliber.md`。
 
-数据链路：`engine/data/gap.csv` 由 `engine/scripts/build_gap.py` 从 FRED 重建（PCEPILFE / UNRATE / FEDFUNDS），可逐位复现 141 个月（最大误差 1.2e-4）。分量缺失时沿用上一期；引擎再往后找不到的月份沿用最近已公布月的 gap（早期用常数 1.9 兜底过，恰好高于灾档线 → 2025-10 被误判成灾档，已修）。
+数据链路：`engine/data/gap.csv` 由 `engine/scripts/build_gap.py` 从 FRED 重建（PCEPILFE / UNRATE / FEDFUNDS），可逐位复现 143 个月（2015-01~2026-11，最大误差 1.2e-4）。分量缺失时沿用上一期；引擎再往后找不到的月份沿用最近已公布月的 gap（早期用常数 1.9 兜底过，恰好高于灾档线 → 2025-10 被误判成灾档，已修）。
+
+`gap.csv` 是**抓取快照、不是活的**：2026-12-13 抓的一份（143 个月）。2026-12-26 用 FRED 当日数据重算 2025-10~2026-11，与快照逐月一致（最大误差 0.0000）。FRED 会回改历史值（PCE 初值/终值、失业率修订），以后跑 `build_gap.py --check` 若见差异，先当修订看、别当公式错——回测归档一律以仓库里这份快照为准。
 
 ### 标的池与簇
 
@@ -95,6 +99,8 @@ gap ≤ 1.8  → 权益上限 80%（非灾档）
 | 2020-2026（7 年） | +39.65% | −5.68% | 0.90 | 296 |
 | 2026 年（YTD） | +4.41% | −4.79% | 1.05 | 52 |
 
+这张表的复权净值链**可逐位复算**（复权池 `engine/data/pool_nav_reinv.csv`，216 KB，体积大未入库、随交付另附，放到 `engine/data/` 下即可）：`python engine/growth_v20.py --nav engine/data/pool_nav_reinv.csv`（断言：`python engine/assert_v20.py --reinv`）。池子从 2013-08-22 起、带 61 日预热段；若只给 2020-01-02 起的池子（缺预热），开头那个月末的动量算不出来，2020-26 那一行会变成 +42.07% / −5.68% / 0.95 / 283（其余四行不变）——不是另一个结果，是少了一段预热。
+
 读这张表前必须知道三件事：
 
 1. **这是乐观值**。换成真实赎回费（`--fee-mode real`）后为 +39.07%；若再把现金按当前活期+ 利率（1.1%）则为 +38.12%。费率口径的四格矩阵与推导见 `docs/fee_caliber.md`。
@@ -118,10 +124,12 @@ pip install -r requirements.txt
 python engine/scripts/build_nav.py      # 拉 10 只基金累计净值 → engine/data/pool_nav.csv
 python engine/scripts/build_gap.py      # 从 FRED 重建 gap.csv（--check 只校验，--lag 1 去前视版）
 python engine/growth_v20.py             # 复算五个区间 + 输出最新状态快照
+python engine/growth_v20.py --nav engine/data/pool_nav_reinv.csv  # 复权主表口径（第 3 节这张表）
 python engine/growth_v20.py --gap engine/data/gap_lag1.csv        # 去前视口径
 python engine/growth_v20.py --fee-mode real                       # 真实赎回费口径
 python engine/growth_v20.py --fee-mode real --cash-rate 0.011 --min-hold 7   # 最贴近实盘的一组
-python engine/assert_v20.py             # 回归断言（--no-lookahead 切去前视口径）
+python engine/assert_v20.py             # 回归断言（公开链；--no-lookahead 切去前视口径）
+python engine/assert_v20.py --reinv     # 回归断言（复权主表链；可叠加 --no-lookahead）
 python engine/assert_yearly.py          # 逐年表断言（分年收益/回撤/暴露/笔数 + 分解闭合）
 python engine/scripts/fee_caliber_test.py         # 费用×现金四格矩阵
 python engine/scripts/pair_cap_test.py            # 黄金+原油合并上限对照
@@ -134,6 +142,7 @@ python engine/scripts/select_aux_switch_sim.py --selftest && python engine/scrip
 ```
 
 `engine/expected_public.json` 是**公开累计净值**链的基准（分红按现金分配，不按复权再投资）；与主表的复权口径存在系统性差异，主要来自原油分红，2026 年内几乎一致、七年区间会放大。两种口径都算可复核结论，不当 bug。
+`engine/expected_reinv.json` 是**复权主表链**的基准（`engine/data/pool_nav_reinv.csv` ↔ 第 3 节主表），`assert_v20.py --reinv` 校它；复权池体积 216 KB，未入库、随交付另附（2013-08-22 起、含预热段），放进 `engine/data/` 后 `--reinv` 即可跑。
 
 `engine/expected_yearly.json` 锁的是**分年切片与标的分解**，与 `assert_v20.py`（锁区间总数）分工——曾出过一次区间总数不变、而逐年表整体坏掉的事故，所以两者都必须有。
 
@@ -155,10 +164,10 @@ python engine/scripts/select_aux_switch_sim.py --selftest && python engine/scrip
 
 1. 14:30 看盘、收盘可能反转（破线日深度中位 −3.12%）；噪声已量化但未消除。
 2. 基金净值以基金公司公布为准，14:30 只能用估值，估值偏差无法回测。
-3. 012349（2021-07）、012644（2022-02）、018044（2023-04）上市晚，早期池子实际只有 7—9 只，「七年 10 只」不成立。
+3. **有效全池样本只有 3.65 年，不是七年**：012349（2021-07）、012644（2022-02）、018044（2023-04）上市晚 → 10 只齐全从 **2023-04-11** 起（45 个月），而 018044 还要 61 个交易日动量预热、**2023-07-31 才首次可入选**（≈41 个月）。2020-01~2023-03 实际只有 7—9 只在交易，七年那个数的主样本是「前段 7—9 只 + 后段补齐」，不是「七年 10 只」。全池窗口内 9 个灾档月 = 2023-04~07 的 4 个 + 2026-05/08/10/11/12 的 5 个。
 4. gap 是月度值，档位切换最多影响一个月；宏观序列来自 FRED，会被修订。
 5. gap 同月口径含约 1 个月前视（见第 3 节）；滞后口径才是可实现的，但两链方向相反，只能当口径差接受。
-6. 141 个月里 74 个是灾档（52.5%），2021-03~2023-07 连续 29 个月锁死 30%——低回撤主要来自这里。
+6. **闸门在回测窗口里只工作过前四年**：gap.csv 全序列 143 个月（2015-01~2026-11）里 75 个是灾档（52.4%），最长一段 2021-03~2023-07 连续 29 个月锁死 30%；但**回测窗口内（2020-01~2026-12，84 个月）只有 37 个灾档月（44.0%）**——2020:3、2021:10、2022:12、2023:7、**2024:0、2025:0**、2026:5。2024、2025 的 gap 最高只到 0.81 / 1.19，闸门一次没拉下，而这两年恰是七年里最好的两年（公开链 +3.81% / +10.98%）→ **这两年的收益 100% 来自选股与商品暴露**。「低回撤主要来自档位」只在 2020–2023 成立。
 7. 2025-10 的 UNRATE 因统计停摆缺失，该月 gap 由分量沿用补出（0.5672，非灾档）。
 8. 「今年收益」有起跑口径差（第 3 节第 3 条），2027 年起自然合拢。
 9. 逐年贡献的残差项无法进一步拆到单只标的；分解只保证闭合到 0.02pt。
@@ -168,6 +177,8 @@ python engine/scripts/select_aux_switch_sim.py --selftest && python engine/scrip
 13. **最便宜的改进不在参数上，在「别付 1.5%」上**（`min_hold`，默认关闭）：建仓 7 个自然日内破 MA 就卖，等于一笔来回付掉 1.5%，而这类交易本身就是买在高点卖在低点。实测（real 口径，N=0→7）复权链 +39.07% → +49.11%（Calmar 0.85→1.10）、公开链 +29.02% → +37.65%（0.60→0.84），回撤也降；N 在 7~15 是宽平台，七年没有一年变差，跨起点（2024-26/2022-26/2021-26）全部同向——这是本项目少有的「两链同向」改进。不切默认的理由：它改的是出场规则而非计价口径，要重设全部归档基准，实盘还需人工核对持仓天数。与费用口径一起放在 2027-03-31 判定；若届时启用，应同时把默认切到 `--fee-mode real`。完整网格与逐年表见 `docs/min_hold.md`。
 
 14. **价格链是「复权（分红再投）」，不是理财通页面上的单位净值**：回测与影子账户都按复权口径计价；C 类默认现金分红，不再投则到手更低，池内只有 012644（三年累计 8.9%）与 007195（2026 年 1.6%）有分红，按持有权重折算对七年 +39.65% 的影响 <1pt。另：日更用的 Wind 单位净值与复权池子混用会在接缝处造假跳空——2026-12-10 曾让沪深300 出现 +21.3% 的假动量、原油 +28.7%，并触发过一次假的月末买入，已用「单点比例对齐」修掉（k 为常数，收益率不变）。审计表、分红记录与修法见 `docs/strategy_notes.md`「净值口径与分红（2026-12-16 复核）」。
+
+15. **gap 只防通胀型熊市，不防崩盘型**：公式里失业率是减项 → 衰退/崩盘月 gap 反而低。用 FRED 原序列外推到 1959–2026 月频重算：2008-09 雷曼 = 0.15、2010-05 欧债 = −2.35、2015-06 A股崩盘 = 1.45，全在 1.8 之下（非灾档）；2001-01~2015-12 共 180 个月 **0 个灾档**（最高 1.71）；灾档只出现在「核心 PCE 高 + 实际利率低」的滞胀月份（1959–2015 共 43 个，集中在 1970s–80s）。→ gap 的适用域是通胀型熊市（2021–22 正是），不能当崩盘保险，也不是市场温度计；这是设计前提，不改公式。
 
 ## 6. 选基辅策略 v1.3（辅策略，不进引擎）
 
@@ -191,7 +202,7 @@ python engine/scripts/select_aux_switch_sim.py --selftest && python engine/scrip
 
 ```
 engine/growth_v20.py          # 策略引擎（自包含，规则唯一真源）
-engine/assert_v20.py          # 回归断言（--no-lookahead 切去前视口径）
+engine/assert_v20.py          # 回归断言（--no-lookahead 去前视口径；--reinv 切复权主表链）
 engine/assert_yearly.py       # 逐年表断言
 engine/expected_yearly.json   # 逐年表基准（--update 重生成）
 engine/cross_start.py         # 跨起点稳健性
@@ -201,16 +212,18 @@ engine/scripts/exit_review.py # 卖点质量复盘
 engine/scripts/gap_threshold_sweep.py   # gap 阈值 1.50~2.20 扇描
 engine/scripts/pair_cap_test.py         # 黄金+原油合并上限对照
 engine/scripts/fee_caliber_test.py      # 费用×现金四格矩阵
-engine/scripts/update_expected.py       # 重生成回归基准
+engine/scripts/update_expected.py       # 重生成回归基准（--reinv 写复权链基准）
 engine/scripts/yearly_contrib.py        # 逐年贡献表（标的+现金+残差分解）
 engine/scripts/select_aux.py            # 选基辅策略 v1.3 评分卡（同品种主/备，--selftest）
 engine/scripts/select_aux_bond.py       # 短债专用筛选卡（--selftest）
 engine/scripts/select_aux_switch_sim.py # 换基收益测算 S0~S5 + 六门槛逐候选检查（--selftest）
 engine/data/gap.csv           # gap 月度序列（同月口径）
 engine/data/gap_lag1.csv      # gap 月度序列（滞后 1 月）
-engine/data/pool_nav.csv      # build_nav.py 生成（不入库）
+engine/data/pool_nav.csv      # build_nav.py 生成（不入库）— 公开累计净值链
+engine/data/pool_nav_reinv.csv # 复权净值池（另附，未入库；2013-08-22 起含预热段）— 第 3 节主表
 engine/data/shadow_trades.csv # 2026 影子成交流水（52 笔）
-engine/expected_public.json   # 公开净值口径基准
+engine/expected_public.json   # 公开净值口径基准（assert_v20.py）
+engine/expected_reinv.json    # 复权净值主表基准（assert_v20.py --reinv，随复权池一起用）
 engine/data/select_aux_data.csv         # 20 只主/备 评分输入（含近1年/近3年/同类中位）
 engine/data/select_aux_v13_scores.csv   # 46 只 / 9 组 v1.1→v1.3 评分对比
 engine/data/select_aux_semi_family.csv  # 8 只半导体 C 类 跟踪损耗
