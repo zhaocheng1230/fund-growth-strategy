@@ -1,0 +1,127 @@
+{
+ "口径": "复权净值（Wind 复权；012644 用公开累计净值；2013-08-22 起含 61 日预热段），同日成交",
+ "数据末端": "2026-12-02",
+ "说明": "README 第 3 节主表的链路。windows = 同月 gap（含约 1 个月宏观前视）；windows_no_lookahead = 滞后 1 月 gap（去前视，真实可实现口径）。复现：python engine/growth_v20.py --nav engine/data/pool_nav_reinv.csv",
+ "windows": {
+  "2026": {
+   "tot": 4.41,
+   "ann": 5.04,
+   "mdd": -4.79,
+   "calmar": 1.05,
+   "sharpe": 0.69,
+   "trades": 52,
+   "exits": 17
+  },
+  "2024-26": {
+   "tot": 27.99,
+   "ann": 9.2,
+   "mdd": -5.68,
+   "calmar": 1.62,
+   "sharpe": 1.14,
+   "trades": 142,
+   "exits": 53
+  },
+  "2022-23": {
+   "tot": 1.22,
+   "ann": 0.63,
+   "mdd": -4.21,
+   "calmar": 0.15,
+   "sharpe": 0.21,
+   "trades": 81,
+   "exits": 32
+  },
+  "2021-26": {
+   "tot": 32.54,
+   "ann": 5.07,
+   "mdd": -5.68,
+   "calmar": 0.89,
+   "sharpe": 0.81,
+   "trades": 258,
+   "exits": 102
+  },
+  "2020-26": {
+   "tot": 39.65,
+   "ann": 5.14,
+   "mdd": -5.68,
+   "calmar": 0.9,
+   "sharpe": 0.81,
+   "trades": 296,
+   "exits": 117
+  }
+ },
+ "windows_no_lookahead": {
+  "2026": {
+   "tot": 1.99,
+   "ann": 2.27,
+   "mdd": -6.67,
+   "calmar": 0.34,
+   "sharpe": 0.3,
+   "trades": 50,
+   "exits": 17
+  },
+  "2024-26": {
+   "tot": 25.03,
+   "ann": 8.29,
+   "mdd": -6.67,
+   "calmar": 1.24,
+   "sharpe": 1.01,
+   "trades": 140,
+   "exits": 53
+  },
+  "2022-23": {
+   "tot": 1.13,
+   "ann": 0.59,
+   "mdd": -4.29,
+   "calmar": 0.14,
+   "sharpe": 0.2,
+   "trades": 79,
+   "exits": 31
+  },
+  "2021-26": {
+   "tot": 29.48,
+   "ann": 4.64,
+   "mdd": -6.67,
+   "calmar": 0.7,
+   "sharpe": 0.73,
+   "trades": 260,
+   "exits": 101
+  },
+  "2020-26": {
+   "tot": 36.8,
+   "ann": 4.82,
+   "mdd": -6.67,
+   "calmar": 0.72,
+   "sharpe": 0.75,
+   "trades": 298,
+   "exits": 116
+  }
+ },
+ "current": {
+  "asof": "2026-12-02",
+  "cap_pct": 30.0,
+  "gap": 2.0117,
+  "gap_month": "2026-11",
+  "ytd": 4.41,
+  "mdd": -4.79,
+  "calmar": 1.05,
+  "trades": 52,
+  "hold": {
+   "001595": 25.0
+  },
+  "cash": 75.0
+ },
+ "current_no_lookahead": {
+  "asof": "2026-12-02",
+  "cap_pct": 30.0,
+  "gap": 1.9117,
+  "gap_month": "2026-11",
+  "ytd": 1.99,
+  "mdd": -6.67,
+  "calmar": 0.34,
+  "trades": 50,
+  "hold": {
+   "001595": 20.7
+  },
+  "cash": 79.3
+ }
+}

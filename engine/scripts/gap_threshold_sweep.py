@@ -4,7 +4,9 @@
 用法：
     python engine/scripts/gap_threshold_sweep.py
     python engine/scripts/gap_threshold_sweep.py --gap engine/data/gap_lag1.csv
-前提：先跑一次 engine/scripts/build_nav.py，生成 engine/data/pool_nav.csv。
+    python engine/scripts/gap_threshold_sweep.py --nav engine/data/pool_nav_reinv.csv   # 复权主表口径
+前提：默认走公开累计净值链，先跑一次 engine/scripts/build_nav.py 生成 engine/data/pool_nav.csv；
+--nav 指定的池子（如已入库的复权池）不需要 build_nav。
 
 口径：同 README —— 14:30 决策、15:00 前提交、当日净值成交（same_day=True），
 无噪声、无刀口缓冲、窗口 2020-01-02 ~ 2026-12-02。
@@ -25,13 +27,15 @@ W0, W1 = g.WINS['2020-26']
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--gap', default=None, help='gap.csv 路径，默认 engine/data/gap.csv')
+    ap.add_argument('--nav', default=None,
+                    help='净值池路径；默认 engine/data/pool_nav.csv（公开链），复权主表口径传 engine/data/pool_nav_reinv.csv')
     ap.add_argument('--out', default=os.path.join(g.ROOT, 'expected_gap_sweep.json'))
     a = ap.parse_args()
 
-    *_, gap = g.load(gap_file=a.gap)
+    *_, gap = g.load(gap_file=a.gap, nav_file=a.nav)
     rows = []
     for line in LINES:
-        r = g.run(W0, W1, dict(g.BASE, same_day=True, gap_line=line), gap_file=a.gap)
+        r = g.run(W0, W1, dict(g.BASE, same_day=True, gap_line=line), gap_file=a.gap, nav_file=a.nav)
         rows.append(dict(
             line=line, tot=r['tot'], mdd=r['mdd'], calmar=r['calmar'],
             sharpe=r['sharpe'], trades=r['trades'],

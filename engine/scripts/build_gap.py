@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """从 FRED 公开接口重算 gap 月度序列（gap.csv 的唯一生成方式）。
 
-公式（由已发布的 gap.csv 141 个月逐位反推确认，最大绝对误差 1.2e-4，即四位小数的舍入级）：
+公式（由 gap.csv 的 143 个月逐位反推确认，最大绝对误差 1.2e-4，即四位小数的舍入级）：
 
     gap = 5.0 + 1.5 x 核心PCE同比 - 失业率 - 联邦基金有效利率
 
@@ -20,6 +20,10 @@
 
 缺失处理：任一分量缺失时，该分量沿用最近一个已公布的值（分量级 carry-forward），
 并在 stderr 打印提示；整月三个分量都无值才输出 NaN（不写进 CSV）。
+
+快照说明：`engine/data/gap.csv` 是 2026-12-13 的 FRED 抓取快照（143 个月，2015-01~2026-11）。
+FRED 会回改历史值（PCE 初值/终值、失业率修订），`--check` 若出现差异先当修订看、不是公式错；
+回测归档以仓库这份快照为准（2026-12-26 用当日 FRED 重算 2025-10~2026-11，与快照逐月一致）。
 
 用法：
     python engine/scripts/build_gap.py --check                 # 复现并校验现有 gap.csv
@@ -106,6 +110,9 @@ def main():
         new_m = [m for m in df.index if m not in old.index]
         print('现有文件有、新算没有：%s' % (miss_old or '无'))
         print('新算有、现有文件没有：%s' % (new_m or '无'))
+        if diff.max() > 0.01:
+            print('差异 >0.01：先查是不是 FRED 修订了历史值（PCE 初值/终值、失业率），不是公式错；'
+                  '回测归档以仓库快照（2026-12-13 抓取）为准。')
         return
     df.round(4).to_csv(a.out, float_format='%.4f', header=['gap'])
     print('写出 %s' % a.out)
