@@ -1,5 +1,7 @@
 # gap 两套口径 × 两条数据链：对照与用法
 
+> **【2026-12-27 数据更正 · 旧公开链数字作废】** 本页凡引用旧「公开链 / 公开累计净值 / pool_nav.csv」的数字（如 +31.87%、313 笔、双链对比、公开子池等）均已作废：旧 `build_nav.py` 把天天基金北京时间 0 点的时间戳按 UTC 解析，日期整体早一天。修正后公开链与复权主表逐值一致（2020-26 同为 +39.65% / −5.68% / 0.90 / 296 笔）。正文原文保留未改，以复权主表与修正后的 `engine/expected_public.json` 为准；详见 `docs/data_correction_20261227.md`。
+
 > 用途：**口径压力测试**，不是结论。生成于 2026-12-14。
 > 复现：`python engine/growth_v20.py`（同月）与 `python engine/growth_v20.py --gap engine/data/gap_lag1.csv`（滞后 1 月）；
 > 逐年逐口径调用 `engine/scripts/yearly_contrib.py --start ... --end ...`（滞后口径需先切 gap 文件）。
