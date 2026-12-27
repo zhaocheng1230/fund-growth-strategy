@@ -1,127 +1,129 @@
 {
  "口径": "公开累计净值（天天基金 Data_ACWorthTrend），同日成交",
- "数据末端": "2026-12-10",
+ "数据末端": "2026-12-25",
  "说明": "windows = 同月 gap（含约 1 个月宏观前视，仅用于复现已发布数字）；windows_no_lookahead = 滞后 1 月 gap（去前视，真实可实现口径）。两套口径的 gap 文件都在 engine/data/ 下，可直接用 --gap 复跑。",
  "windows": {
   "2026": {
-   "tot": 4.4,
-   "ann": 5.01,
-   "mdd": -4.38,
-   "calmar": 1.14,
-   "sharpe": 0.68,
+   "tot": 4.41,
+   "ann": 5.04,
+   "mdd": -4.79,
+   "calmar": 1.05,
+   "sharpe": 0.69,
    "trades": 52,
    "exits": 17
   },
   "2024-26": {
-   "tot": 25.93,
-   "ann": 8.56,
-   "mdd": -5.93,
-   "calmar": 1.44,
-   "sharpe": 1.09,
-   "trades": 153,
-   "exits": 56
+   "tot": 27.99,
+   "ann": 9.2,
+   "mdd": -5.68,
+   "calmar": 1.62,
+   "sharpe": 1.14,
+   "trades": 142,
+   "exits": 53
   },
   "2022-23": {
-   "tot": -0.4,
-   "ann": -0.21,
-   "mdd": -5.42,
-   "calmar": 0.04,
-   "sharpe": -0.07,
-   "trades": 86,
-   "exits": 34
+   "tot": 1.22,
+   "ann": 0.63,
+   "mdd": -4.21,
+   "calmar": 0.15,
+   "sharpe": 0.21,
+   "trades": 81,
+   "exits": 32
   },
   "2021-26": {
-   "tot": 25.74,
-   "ann": 4.1,
-   "mdd": -5.93,
-   "calmar": 0.69,
-   "sharpe": 0.69,
-   "trades": 275,
-   "exits": 109
+   "tot": 32.54,
+   "ann": 5.07,
+   "mdd": -5.68,
+   "calmar": 0.89,
+   "sharpe": 0.81,
+   "trades": 258,
+   "exits": 102
   },
   "2020-26": {
-   "tot": 31.87,
-   "ann": 4.24,
-   "mdd": -5.93,
-   "calmar": 0.72,
-   "sharpe": 0.7,
-   "trades": 313,
-   "exits": 124
+   "tot": 39.65,
+   "ann": 5.14,
+   "mdd": -5.68,
+   "calmar": 0.9,
+   "sharpe": 0.81,
+   "trades": 296,
+   "exits": 117
   }
  },
  "windows_no_lookahead": {
   "2026": {
-   "tot": 7.77,
-   "ann": 8.86,
-   "mdd": -4.27,
-   "calmar": 2.08,
-   "sharpe": 1.07,
-   "trades": 55,
-   "exits": 18
+   "tot": 1.99,
+   "ann": 2.27,
+   "mdd": -6.67,
+   "calmar": 0.34,
+   "sharpe": 0.3,
+   "trades": 50,
+   "exits": 17
   },
   "2024-26": {
-   "tot": 29.99,
-   "ann": 9.8,
-   "mdd": -5.93,
-   "calmar": 1.65,
-   "sharpe": 1.21,
-   "trades": 156,
-   "exits": 57
+   "tot": 25.03,
+   "ann": 8.29,
+   "mdd": -6.67,
+   "calmar": 1.24,
+   "sharpe": 1.01,
+   "trades": 140,
+   "exits": 53
   },
   "2022-23": {
-   "tot": -0.28,
-   "ann": -0.15,
-   "mdd": -5.31,
-   "calmar": 0.03,
-   "sharpe": -0.05,
-   "trades": 84,
-   "exits": 33
+   "tot": 1.13,
+   "ann": 0.59,
+   "mdd": -4.29,
+   "calmar": 0.14,
+   "sharpe": 0.2,
+   "trades": 79,
+   "exits": 31
   },
   "2021-26": {
-   "tot": 29.9,
-   "ann": 4.7,
-   "mdd": -5.93,
-   "calmar": 0.79,
-   "sharpe": 0.76,
-   "trades": 284,
-   "exits": 109
+   "tot": 29.48,
+   "ann": 4.64,
+   "mdd": -6.67,
+   "calmar": 0.7,
+   "sharpe": 0.73,
+   "trades": 260,
+   "exits": 101
   },
   "2020-26": {
-   "tot": 36.26,
-   "ann": 4.75,
-   "mdd": -5.93,
-   "calmar": 0.8,
-   "sharpe": 0.76,
-   "trades": 324,
-   "exits": 124
+   "tot": 36.8,
+   "ann": 4.82,
+   "mdd": -6.67,
+   "calmar": 0.72,
+   "sharpe": 0.75,
+   "trades": 298,
+   "exits": 116
   }
  },
  "current": {
-  "asof": "2026-12-10",
+  "asof": "2026-12-25",
   "cap_pct": 30.0,
   "gap": 2.0117,
   "gap_month": "2026-11",
-  "ytd": 4.44,
-  "mdd": -4.38,
-  "calmar": 1.12,
-  "trades": 52,
+  "ytd": 4.8,
+  "mdd": -4.79,
+  "calmar": 1.06,
+  "trades": 54,
   "hold": {
-   "001595": 24.9
+   "001595": 15.0,
+   "012644": 15.0
   },
-  "cash": 75.1
+  "cash": 70.0
  },
  "current_no_lookahead": {
-  "asof": "2026-12-10",
+  "asof": "2026-12-25",
   "cap_pct": 30.0,
   "gap": 1.9117,
   "gap_month": "2026-11",
-  "ytd": 7.81,
-  "mdd": -4.27,
-  "calmar": 2.03,
-  "trades": 55,
+  "ytd": 2.32,
+  "mdd": -6.67,
+  "calmar": 0.37,
+  "trades": 52,
   "hold": {
-   "001595": 20.7
+   "001595": 15.0,
+   "012644": 15.0
   },
-  "cash": 79.3
+  "cash": 70.0
  }
 }
