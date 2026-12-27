@@ -29,7 +29,9 @@ def fetch(code):
     if not m:
         raise RuntimeError('%s 未取到 Data_ACWorthTrend' % code)
     rows = json.loads(m.group(1))
-    s = pd.Series({pd.Timestamp(ts, unit='ms').normalize(): v for ts, v in rows}).sort_index()
+    # 天天基金的毫秒时间戳是北京时间 0 点；按 UTC 解析会整体早一天（周日日期）
+    s = pd.Series({pd.Timestamp(ts, unit='ms', tz='UTC').tz_convert('Asia/Shanghai').normalize().tz_localize(None): v
+                   for ts, v in rows}).sort_index()
     s = s[~s.index.duplicated(keep='last')]
     return s
 

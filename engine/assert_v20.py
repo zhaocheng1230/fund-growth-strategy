@@ -15,7 +15,8 @@
 
 两条数据链（2026-12-26 起都可校）：
   · 公开累计净值链：engine/data/pool_nav.csv（build_nav.py 抓天天基金生成）
-    ↔ engine/expected_public.json，2020-26 = +31.87% / −5.93% / 0.72 / 313 笔
+    ↔ engine/expected_public.json，2020-26 = +39.65% / −5.68% / 0.90 / 296 笔
+    （2026-12-27 修正 build_nav.py 时区：旧公开链日期整体早一天，旧值 +31.87%/313 笔作废）
   · 复权净值主表链：engine/data/pool_nav_reinv.csv（复权池，2013-08-22 起含 61 日预热段；
     216 KB 未入库、随交付另附，放到 engine/data/ 下即可）
     ↔ engine/expected_reinv.json，2020-26 = +39.65% / −5.68% / 0.90 / 296 笔 ← README 第 3 节主表
