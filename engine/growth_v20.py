@@ -206,10 +206,20 @@ def _signal_days(dates, cfg):
     return out
 
 
-def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None, nav_file=None):
-    """跑一段区间。trace=True 额外返回净值曲线与逐笔成交。"""
+def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None, nav_file=None,
+        exec_nav_file=None):
+    """跑一段区间。trace=True 额外返回净值曲线与逐笔成交。
+
+    nav_file      信号/指标用的净值链（默认公开累计净值）。
+    exec_nav_file 成交与估值用的净值链；不传时与 nav_file 相同（原口径）。
+                  用于「锚预测价做信号、实际净值成交」的决策层分轨。
+    """
     cfg = dict(BASE if cfg is None else cfg)
     P, RET, VOL20, VOL60, MOM, GAP = load(data_dir, gap_file, nav_file)
+    P_exec = None
+    if exec_nav_file:
+        P_exec = pd.read_csv(exec_nav_file, index_col=0, parse_dates=True).sort_index().ffill()
+        P_exec = P_exec.reindex(P.index).ffill()
     cfg.setdefault('same_day', True)  # 缺省即 V2.0 口径
     pool = cfg['pool'] or list(P.columns)
     dates = [x for x in P.index if pd.Timestamp(start) <= x <= pd.Timestamp(end)]
@@ -225,7 +235,8 @@ def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None, nav_fil
     pend_exit, pend_pct, pend_rebal, below = [], {}, None, {}
 
     def px_at(d, c):
-        v = P[c].loc[d] if c in P.columns else np.nan
+        src = P_exec if P_exec is not None else P
+        v = src[c].loc[d] if c in src.columns else np.nan
         return np.nan if pd.isna(v) else float(v)
 
     for i, d in enumerate(dates):
@@ -277,8 +288,12 @@ def run(start, end, cfg=None, trace=False, data_dir=None, gap_file=None, nav_fil
             pend_rebal = None
 
         trig, frac = [], {}
-        pxs = {c: (px[c] * (noise[c][i] if c in noise and not pd.isna(px[c]) else 1.0))
-               for c in px}
+        pxs = {}
+        for c in px:
+            v_sig = P[c].loc[d] if c in P.columns else px[c]
+            if pd.isna(v_sig):
+                v_sig = px[c]
+            pxs[c] = v_sig * (noise[c][i] if c in noise and not pd.isna(v_sig) else 1.0)
         for c in list(pos):
             m = _ma(P, d, cfg['ma'], c)
             if pd.isna(m) or pd.isna(px[c]) or pos[c]['buy'] == d:
@@ -414,6 +429,9 @@ if __name__ == '__main__':
     ap.add_argument('--nav', default=None,
                     help='净值池路径（默认 engine/data/pool_nav.csv = build_nav.py 生成的公开累计净值链）。'
                          '复权主口径：--nav engine/data/pool_nav_reinv.csv（README 第 3 节主表）')
+    ap.add_argument('--exec-nav', default=None,
+                    help='成交与估值用的净值池；不传时与 --nav 相同。'
+                         '锚决策回测：--nav 锚预测链 --exec-nav 实际复权链')
     ap.add_argument('--fee-mode', default=None, choices=['flat', 'real'],
                     help='费用口径：flat=每次成交统一 0.2%%（默认，历史归档口径）；'
                          'real=按场外赎回费真实阶梯 + FIFO（<7 天 1.5%%，≥ 7 天 0）')
@@ -431,7 +449,7 @@ if __name__ == '__main__':
     if a.min_hold:
         cfg['min_hold'] = a.min_hold
     for w, (a0, b0) in WINS.items():
-        r = run(a0, b0, cfg, gap_file=a.gap, nav_file=a.nav)
+        r = run(a0, b0, cfg, gap_file=a.gap, nav_file=a.nav, exec_nav_file=a.exec_nav)
         print(w, f"{r['tot']:+.2f}% / mdd {r['mdd']:.2f}% / Calmar {r['calmar']:.2f} / {r['trades']} 笔")
     st = current(cfg, gap_file=a.gap, nav_file=a.nav)
     print(json.dumps({k: v for k, v in st.items() if k != 'radar'},
