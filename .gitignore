@@ -2,3 +2,7 @@ engine/data/pool_nav.csv
 __pycache__/
 *.pyc
 *.pkl
+
+# 大体积历史数据：按 README 复算命令现场生成/另附
+engine/data/pool_nav_reinv.csv
+engine/data/anchors/
